@@ -172,12 +172,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .home-balloon { animation: home-balloon-drift 5s ease-in-out infinite alternate; }
   .home-photo-window img, .home-photo-caption svg { transition: transform 240ms ease-out; }
-  [data-motion-paused="true"] .home-balloon { animation-play-state: paused; }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  .travel-home:not([data-motion-paused="true"]) .home-photo-card:hover .home-photo-window img { transform: scale(1.035); }
-  .travel-home:not([data-motion-paused="true"]) .home-photo-card:hover .home-photo-caption svg { transform: translateX(3px); }
+  .travel-home .home-photo-card:hover .home-photo-window img { transform: scale(1.035); }
+  .travel-home .home-photo-card:hover .home-photo-caption svg { transform: translateX(3px); }
 }
 @media (prefers-reduced-motion: no-preference) and (pointer: coarse) {
-  .travel-home:not([data-motion-paused="true"]) .home-photo-card:active { transform: scale(.985); }
+  .travel-home .home-photo-card:active { transform: scale(.985); }
 }

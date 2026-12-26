@@ -126,20 +126,6 @@
 }
 .travel-city-jump { color: #004c9b; }
 .travel-city-chips a:hover, .travel-city-jump:hover { text-decoration: underline; text-underline-offset: 3px; }
-.home-harbour__motion {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  color: #fff;
-  cursor: pointer;
-}
-.home-harbour__motion::before { content: ''; position: absolute; inset: 6px; border-radius: inherit; background: #153f65d9; }
-.home-harbour__motion svg { position: relative; }
 .home-shortcuts {
   display: grid;
   grid-template-columns: repeat(6,minmax(0,1fr));
@@ -169,7 +155,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .home-harbour__ferry { animation: harbour-bob 7.6s ease-in-out infinite; }
   .home-harbour__water { animation: harbour-ripple 8.9s ease-in-out infinite; }
-  .travel-home[data-motion-paused="true"] :is(.home-harbour__ferry, .home-harbour__water) { animation-play-state: paused; }
 }
 @keyframes harbour-bob {
   0%, 100% { transform: translateY(0) rotate(-.22deg); }
@@ -201,7 +186,7 @@
     width: 100%;
     padding: clamp(44px, 11vw, 58px) 15px clamp(106px, 22vw, 144px);
   }
-  .home-harbour h1 { font-size: clamp(34px, 7.9vw, 47px); padding-right: 34px; }
+  .home-harbour h1 { font-size: clamp(34px, 7.9vw, 47px); }
   .home-harbour:lang(ru) h1 { font-size: clamp(28px, 7.9vw, 45px); }
   .home-harbour__copy > p { max-width: 35ch; margin-block: 8px 12px; font-size: 14px; }
   .travel-search { max-width: 440px; }
@@ -226,6 +211,6 @@
   .home-shortcuts a::before { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-harbour__motion, .home-harbour__water { display: none; }
+  .home-harbour__water { display: none; }
   .home-harbour__vessel { transition: none; transform: none; }
 }

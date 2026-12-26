@@ -41,16 +41,6 @@ export default function TravelHome({ lang, cities, onNavigate, onCity, onSearch,
 }) {
   const t = translations[lang as keyof typeof translations] ?? translations.en
   const [query, setQuery] = useState(initialQuery)
-  const [motionPaused, setMotionPaused] = useState(() => {
-    try { return window.sessionStorage.getItem('home-motion-paused') === '1' }
-    catch { return false }
-  })
-  function toggleMotion() {
-    const paused = !motionPaused
-    setMotionPaused(paused)
-    try { window.sessionStorage.setItem('home-motion-paused', paused ? '1' : '0') }
-    catch { /* The control still works if browser storage is unavailable. */ }
-  }
   const [allCities, setAllCities] = useState(() => typeof window !== 'undefined' && window.history.state?.homeGridExpanded === true)
   const cityHeading = useRef<HTMLHeadingElement>(null)
   const cityCards = useRef<HTMLDivElement>(null)
@@ -85,8 +75,8 @@ export default function TravelHome({ lang, cities, onNavigate, onCity, onSearch,
     { label: t[18], image: 'activities', page: 'experiences' },
     { label: toursLabel(lang), image: 'tours', page: 'tours' },
   ] as const
-  return <main className="travel-home" data-motion-paused={motionPaused}>
-    <HomeHarbour lang={lang} paused={motionPaused} onToggle={toggleMotion}>
+  return <main className="travel-home">
+    <HomeHarbour>
         <h1>{t[0]}<br />{' '}<span>{t[1]}</span></h1>
         <p>{t[2]}</p>
         <form role="search" onSubmit={event => { event.preventDefault(); onSearch(query) }} className="travel-search"><Search size={19} aria-hidden="true" /><input type="search" enterKeyHint="search" aria-label={t[3]} placeholder={t[3]} maxLength={160} value={query} onChange={event => setQuery(event.target.value)} /><button type="submit">{t[4]}</button></form>

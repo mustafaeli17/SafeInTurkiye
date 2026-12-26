@@ -1,20 +1,10 @@
-import {Pause, Play} from 'lucide-react'
 import {useEffect, useRef, type ReactNode} from 'react'
 import hero from '../data/heroPhoto.json'
 
-const motionLabels: Record<string, string> = {
-  tr: 'Ana sayfa animasyonlarını duraklat', en: 'Pause homepage animations',
-  es: 'Pausar las animaciones de inicio', de: 'Animationen der Startseite pausieren',
-  fr: 'Mettre en pause les animations de l’accueil', ar: 'إيقاف حركة الصفحة الرئيسية مؤقتًا',
-  ru: 'Приостановить анимацию главной страницы', zh: '暂停首页动画',
-}
-
-export default function HomeHarbour({lang, paused, onToggle, children}: {
-  lang: string; paused: boolean; onToggle: () => void; children: ReactNode
-}) {
+export default function HomeHarbour({children}: {children: ReactNode}) {
   const harbour = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (!harbour.current || paused) return
+    if (!harbour.current) return
     const element = harbour.current
     const media = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
     let frame = 0
@@ -48,7 +38,7 @@ export default function HomeHarbour({lang, paused, onToggle, children}: {
       element.removeEventListener('pointerleave', reset)
       reset()
     }
-  }, [paused])
+  }, [])
 
   const photo = {
     src: hero.src, srcSet: hero.srcSet, sizes: '(max-width: 1200px) 100vw, 1180px',
@@ -63,9 +53,5 @@ export default function HomeHarbour({lang, paused, onToggle, children}: {
       </div>
     </div>
     <div className="home-harbour__copy">{children}</div>
-    <button type="button" className="home-harbour__motion" aria-label={motionLabels[lang] ?? motionLabels.en}
-      aria-pressed={paused} onClick={onToggle}>
-      {paused ? <Play size={15} fill="currentColor" aria-hidden="true"/> : <Pause size={15} fill="currentColor" aria-hidden="true"/>}
-    </button>
   </section>
 }
