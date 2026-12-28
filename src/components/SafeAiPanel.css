@@ -1,0 +1,65 @@
+.safe-ai-panel {
+  color: #102b50;
+  border: 1px solid #cce3f9;
+  border-radius: 22px;
+  padding: clamp(16px, 3vw, 26px);
+  background: radial-gradient(ellipse at 92% -45%,#c9e8ff, transparent 62%), linear-gradient(118deg,#e9f5ff,#f6fbff);
+  margin-block-end: 28px;
+  overflow-wrap: anywhere;
+}
+.safe-ai-header, .safe-ai-brand, .safe-ai-call, .safe-ai-compose, .safe-ai-examples, .safe-ai-actions,
+.safe-ai-panel button, .safe-ai-actions a, .safe-ai-consent { display: flex; align-items: center; gap: 8px; }
+.safe-ai-header { justify-content: space-between; flex-wrap: wrap; margin-block-end: 18px; }
+.safe-ai-brand { gap: 12px; }
+.safe-ai-symbol {
+  width: 46px; height: 46px; display: grid; place-items: center; color: white; border-radius: 15px;
+  background: linear-gradient(145deg,#1582ff,#0058c6); box-shadow: 0 4px 10px #1867d41c;
+}
+.safe-ai-brand h2 { font-weight: 800; font-size: clamp(19px, 2.8vw, 23px); letter-spacing: -.035em; line-height: 1.24; }
+.safe-ai-mode { display: block; font-size: 13px; font-weight: 500; color: #486686; margin-block-start: 2px; }
+.safe-ai-call { color: #a2312f; font-size: 13px; font-weight: 700; min-height: 44px; padding-inline: 8px; }
+.safe-ai-call bdi { font-weight: 800; }
+.safe-ai-compose {
+  padding: 6px; gap: 0; border-radius: 16px; background: white; border: 1px solid #b1cfe9;
+  box-shadow: 0 4px 14px #184c8709;
+}
+.safe-ai-compose:focus-within { outline: 3px solid #1372d8; outline-offset: 2px; }
+.safe-ai-compose input { padding: 10px 12px; font-size: 16px; min-width: 0; flex: 1; background: transparent; outline: none; text-overflow: ellipsis; }
+.safe-ai-compose input::placeholder { color: #57718c; }
+.safe-ai-panel button { justify-content: center; min-height: 44px; cursor: pointer; font-weight: 650; font-size: 14px; }
+.safe-ai-submit { border-radius: 11px; color: white; padding-inline: 19px; background: #0063cc; }
+.safe-ai-submit:hover:not(:disabled) { background: #004fa7; }
+.safe-ai-submit:disabled { background: #e2edf9; color: #456487; cursor: default; }
+.safe-ai-clear { color: #4a6786; width: 44px; }
+.safe-ai-examples { flex-wrap: wrap; margin-block-start: 12px; gap: 4px 10px; }
+.safe-ai-examples button { font-size: 13px; color: #164d88; padding: 0 10px; border-radius: 11px; }
+.safe-ai-examples svg { color: #1369c8; }
+.safe-ai-examples button:hover, .safe-ai-clear:hover { background-color: #dcedff; }
+.safe-ai-panel :is(button,a,input[type=checkbox]):focus-visible { outline: 3px solid #0758b4; outline-offset: 2px; }
+.safe-ai-panel a:hover { text-decoration: underline; }
+.safe-ai-consent { min-height: 44px; margin-block-start: 8px; font-size: 13px; color: #395777; cursor: pointer; }
+.safe-ai-consent input { accent-color: #0063cc; width: 18px; height: 18px; flex-shrink: 0; }
+.safe-ai-answer, .safe-ai-feedback { background: white; border-radius: 14px; margin-block-start: 12px; padding: 18px; }
+.safe-ai-answer h3 { font-weight: 750; line-height: 1.4; font-size: 17px; margin-block-end: 6px; }
+.safe-ai-answer p, .safe-ai-feedback { font-size: 15px; line-height: 1.65; color: #294560; }
+.safe-ai-actions { flex-wrap: wrap; gap: 4px 22px; margin-block-start: 8px; }
+.safe-ai-actions a { min-height: 44px; font-size: 14px; font-weight: 700; }
+.safe-ai-actions a:not(.safe-ai-call) { color: #005bb8; }
+.safe-ai-answer.is-urgent { border-inline-start: 4px solid #c33232; }
+.safe-ai-answer.is-urgent .safe-ai-call { background: #fff1f0; border-radius: 10px; padding: 0 15px; }
+.safe-ai-panel:dir(rtl) .safe-ai-submit svg, .safe-ai-panel:dir(rtl) .safe-ai-actions a:not([target],.safe-ai-call) svg { transform: scaleX(-1); }
+@media (max-width: 540px) {
+  .safe-ai-panel { border-radius: 18px; padding: 14px; margin-block-end: 22px; }
+  .safe-ai-header { margin-block-end: 12px; gap: 4px; }
+  .safe-ai-brand { gap: 8px; }
+  .safe-ai-symbol { width: 38px; height: 38px; border-radius: 12px; }
+  .safe-ai-symbol svg { width: 23px; }
+  .safe-ai-call { font-size: 12px; gap: 5px; padding-inline: 2px; }
+  .safe-ai-compose { padding: 4px; }
+  .safe-ai-compose input { padding-inline: 9px; }
+  .safe-ai-submit { width: 44px; padding: 0; }
+  .safe-ai-submit span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .safe-ai-examples { gap: 0 9px; margin-block-start: 6px; }
+  .safe-ai-examples button { font-size: 12px; padding-inline: 3px; gap: 5px; }
+  .safe-ai-answer, .safe-ai-feedback { padding: 14px; margin-block-start: 6px; }
+}

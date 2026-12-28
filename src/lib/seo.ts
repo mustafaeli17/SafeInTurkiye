@@ -21,7 +21,8 @@ export function sectionSeo(section: string, city: string, lang='en') {
  const suffix:Record<string,string>={en:'Travel Guide',tr:'Gezi Rehberi',de:'Reiseführer',fr:'Guide de voyage',es:'Guía de viaje',ar:'دليل السفر',ru:'Путеводитель',zh:'旅行指南'};
  if (section === 'city') return {title: `${city==='Cappadocia'&&lang==='tr'?'Kapadokya':city} ${suffix[lang]??suffix.en} | SafeInTürkiye`, description: `${city}: ${(searchCopy[lang]??searchCopy.en).intro}`};
  const entry = sections[section];
- return entry ? {title: `${names[lang]?.[keys.indexOf(section)]??entry[0]} | SafeInTürkiye`, description: (searchCopy[lang]??searchCopy.en).sections[keys.indexOf(section)]??entry[1]} : {title: (searchCopy[lang]??searchCopy.en).home, description: (searchCopy[lang]??searchCopy.en).intro};
+ const prefix=section==='assistant' && import.meta.env?.DEV && import.meta.env.MODE==='safe-ai' ? 'Safe AI · ' : '';
+ return entry ? {title: `${prefix}${names[lang]?.[keys.indexOf(section)]??entry[0]} | SafeInTürkiye`, description: (searchCopy[lang]??searchCopy.en).sections[keys.indexOf(section)]??entry[1]} : {title: (searchCopy[lang]??searchCopy.en).home, description: (searchCopy[lang]??searchCopy.en).intro};
 }
 // Section and city route canonicals are owned by the navigation layer.
 export function updateSectionSeo(section: string, city: string,lang='en') {

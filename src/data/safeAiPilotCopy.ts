@@ -1,0 +1,28 @@
+import type { SearchLanguage } from '../lib/searchLocales'
+type Labels = {guide:string; generated:string; consent:string; blocked:string}
+export const pilotCopy:Record<SearchLanguage,Labels> = {
+  tr:{guide:'Rehber modu',generated:'OpenAI ile hazırlanan yanıt',
+    consent:'Yalnız bu soruyu ve dilini OpenAI’a gönder. Kişisel bilgi ekleme.',
+    blocked:'Yapay zekâ yanıtı alınamadı. Rehber modunda devam edebilirsin.'},
+  en:{guide:'Guide mode',generated:'Answer generated with OpenAI',
+    consent:'Send only this question and its language to OpenAI. Leave out personal details.',
+    blocked:'No AI answer is available. You can continue in guide mode.'},
+  de:{guide:'Reiseführer-Modus',generated:'Mit OpenAI erstellte Antwort',
+    consent:'Nur diese Frage und ihre Sprache an OpenAI senden. Keine persönlichen Daten angeben.',
+    blocked:'Keine KI-Antwort verfügbar. Der Reiseführer bleibt verfügbar.'},
+  fr:{guide:'Mode guide',generated:'Réponse générée avec OpenAI',
+    consent:'Envoyer uniquement cette question et sa langue à OpenAI. Évitez les données personnelles.',
+    blocked:'Aucune réponse IA disponible. Vous pouvez continuer en mode guide.'},
+  es:{guide:'Modo guía',generated:'Respuesta generada con OpenAI',
+    consent:'Enviar solo esta pregunta y su idioma a OpenAI. No incluyas datos personales.',
+    blocked:'No hay respuesta de IA disponible. Puedes continuar en modo guía.'},
+  ru:{guide:'Режим путеводителя',generated:'Ответ подготовлен с помощью OpenAI',
+    consent:'Отправить в OpenAI только этот вопрос и его язык. Не указывайте личные данные.',
+    blocked:'Ответ ИИ недоступен. Вы можете продолжить в режиме путеводителя.'},
+  ar:{guide:'وضع الدليل',generated:'إجابة بمساعدة OpenAI',
+    consent:'إرسال هذا السؤال ولغته فقط إلى OpenAI. لا تُدرج معلومات شخصية.',
+    blocked:'تعذّر الحصول على إجابة بالذكاء الاصطناعي. يمكنك متابعة استخدام الدليل.'},
+  zh:{guide:'指南模式',generated:'由 OpenAI 生成的回答',
+    consent:'仅将此问题和语言发送给 OpenAI。请勿提供个人信息。',
+    blocked:'目前无法获取 AI 回答。你可以继续使用指南模式。'},
+}

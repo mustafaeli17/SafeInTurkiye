@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {budgetIsCurrent,budgetReviewExpiresAt,taxiBudgets} from '../lib/taxiBudget';
+import {budgetIsCurrent,budgetReviewExpiresAt,taxiBudgetFor,taxiBudgets} from '../lib/taxiBudget';
 
 const localDate=new Intl.DateTimeFormat('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Europe/Istanbul'});
 const dayMs=86_400_000;
@@ -9,7 +9,8 @@ export default function TaxiBudgetReview(){
   const rows=Object.entries(taxiBudgets).map(([city,budget])=>{
     const due=budgetReviewExpiresAt(budget.reviewedAt);
     const current=budgetIsCurrent(budget.reviewedAt,now);
-    const status=current ? (due-now<=7*dayMs?'7 gün içinde':'Güncel') : (now>=due?'Süresi doldu':'Tarihi kontrol edin');
+    const status=current ? (due-now<=7*dayMs?'7 gün içinde':'Güncel')
+      : now<due ? 'Tarihi kontrol edin' : taxiBudgetFor(city,now) ? 'Kontrol gecikti' : 'Süresi doldu';
     return {city,budget,due,status};
   }).sort((a,b)=>a.due-b.due||a.city.localeCompare(b.city,'tr'));
   const needingReview=rows.filter(row=>row.status!=='Güncel').length;

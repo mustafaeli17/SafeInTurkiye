@@ -29,8 +29,9 @@ const allCityLabels = {
   ru: 'Все города ({n})', zh: '查看全部 {n} 个城市',
 }
 
-export default function TravelHome({ lang, cities, onNavigate, onCity, onSearch, onCategory,initialQuery='',chooseSearch=false }: {
+export default function TravelHome({ lang, cities, onNavigate, onCity, onSearch, onCategory,initialQuery='',chooseSearch=false,assistantMark='' }: {
   lang: string
+  assistantMark?:string
   initialQuery?:string
   chooseSearch?:boolean
   cities: Array<{ key: string; name: string }>
@@ -64,6 +65,7 @@ export default function TravelHome({ lang, cities, onNavigate, onCity, onSearch,
   }
   const fewerCities: Record<string,string> = {en:'Show fewer',tr:'Daha az göster',de:'Weniger anzeigen',es:'Ver menos',fr:'Voir moins',ar:'عرض أقل',ru:'Свернуть',zh:'收起'}
   useEffect(()=>setQuery(initialQuery),[initialQuery])
+  const assistantHref = localizePath(sectionPath('assistant', !!assistantMark), lang)
   const quick = [
     {label: t[10], icon: CarTaxiFront, page: 'taxi'}, {label: t[11], icon: BanknoteArrowDown, page: 'currency'},
     {label: t[12], icon: BusFront, page: 'transit'}, {label: t[13], icon: MapPin, page: 'nearme'},
@@ -87,13 +89,19 @@ export default function TravelHome({ lang, cities, onNavigate, onCity, onSearch,
     </HomeHarbour>
     {chooseSearch&&<section className="travel-section" role="status"><p className="mb-3">{searchHelp[lang]??searchHelp.en}</p><SearchAlternatives lang={lang} query={initialQuery}/></section>}
     <section className="travel-section"><h2>{t[5]}</h2>
-      <div className="home-shortcuts">{quick.map(({label, icon: Icon, page}) =>
+      <div className="home-shortcuts">
+        {assistantMark && <a href={assistantHref} onClick={event=>{
+          if(event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          onNavigate('assistant')
+        }}><img width="23" height="23" src={assistantMark} alt=""/><span>Safe AI</span><ArrowRight size={14} aria-hidden="true"/></a>}
+        {quick.map(({label, icon: Icon, page}) =>
         <a key={page} href={localizePath(sectionPath(page),lang)} onClick={event=>{
           if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
           event.preventDefault()
           onNavigate(page)
         }}><Icon size={22} aria-hidden="true"/><span>{label}</span><ArrowRight size={14} aria-hidden="true"/></a>
-      )}<a href="tel:112"><Siren size={22} aria-hidden="true"/><span>{t[15]}</span><small>112</small></a></div>
+      )}{!assistantMark && <a href="tel:112"><Siren size={22} aria-hidden="true"/><span>{t[15]}</span><small>112</small></a>}</div>
     </section>
     <section className="travel-section">
       <div className="travel-section-heading"><h2 ref={cityHeading} tabIndex={-1} className="travel-city-heading">{t[6]}</h2>
@@ -132,7 +140,7 @@ export default function TravelHome({ lang, cities, onNavigate, onCity, onSearch,
           </button>)}
       </div>
     </section>
-    <a className="home-guide-link" href={localizePath(sectionPath('assistant'),lang)} onClick={event=>{
+    <a className="home-guide-link" href={assistantHref} onClick={event=>{
       if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
       event.preventDefault()
       onNavigate('assistant')

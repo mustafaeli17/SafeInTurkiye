@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="608 104 320 320" width="320" height="320" role="img" aria-label="Safe AI">
+  <title>Safe AI</title>
+  <defs>
+    <linearGradient id="safe-wave" x1="0%" y1="70%" x2="95%" y2="30%">
+      <stop stop-color="#038AF9"/><stop offset="1" stop-color="#00D9F3"/>
+    </linearGradient>
+  </defs>
+  <g fill="#007CF9">
+    <path id="crescent" d="M849 137 C789 108 716 126 678 175 C632 231 640 305 683 341 C716 369 756 372 793 359 C755 379 723 393 677 381 C635 348 610 286 629 229 C655 145 762 84 849 137Z"/>
+    <path id="gull" d="M674 254 C716 228 756 231 796 266 C811 223 851 190 900 180 C869 201 844 234 825 273 C835 268 841 268 848 274 C855 275 860 277 863 282 C850 278 839 283 828 290 C789 316 755 297 705 315 C716 305 731 297 749 292 C727 273 701 254 674 254Z"/>
+  </g>
+  <path id="wave" fill="url(#safe-wave)" d="M688 386 C764 414 834 294 913 360 C834 333 777 455 688 386Z"/>
+</svg>

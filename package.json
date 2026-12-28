@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:guide": "vite --mode safe-ai --host 127.0.0.1 --port 5187 --strictPort",
     "build": "vite build && node scripts/build-directory-pages.mjs",
     "lint": "eslint .",
     "typecheck": "tsc -b",

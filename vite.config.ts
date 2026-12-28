@@ -3,10 +3,14 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import referenceRates from './api/reference-rates.ts';
 import weather from './api/weather.ts';
+import { safeAiPreview } from './server/safeAiPreview.ts';
+import { desktopTrial } from './server/safeAiLocal.ts';
+import { safeAiHtml } from './server/safeAiHtml.ts';
 
 // https://vitejs.dev/config/
-export default defineConfig({
-  plugins: [react(), tailwindcss(), {
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), mode === 'safe-ai' && [safeAiPreview({}, undefined,
+    process.env.SAFE_AI_DESKTOP_REVIEW === 'true' ? desktopTrial() : undefined), safeAiHtml()], {
     name: 'local-reference-rates',
     configureServer(server) {
       server.middlewares.use('/api/weather', (req, res) => {
@@ -44,4 +48,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

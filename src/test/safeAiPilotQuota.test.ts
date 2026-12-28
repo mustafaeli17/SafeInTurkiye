@@ -1,0 +1,240 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+import { pilotHandler } from '../../server/safeAiPilot.js'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+
+const owner = '00000000-0000-4000-8000-000000000001'
+const other = '00000000-0000-4000-8000-000000000002'
+const at = '2026-12-28T15:00:00Z'
+const rpc = 'public.reserve_safe_ai_pilot(uuid,integer,text,text,text)'
+const org = 'org-TestOnly1'
+const project = 'proj_TestOnly1'
+const offlineKey='sk-proj-'+'test'.repeat(10)
+const digest = createHash('sha256').update(offlineKey).digest('hex')
+const localDigest = createHash('sha256').update('offline local fixture').digest('hex')
+let db: PGlite
+let definition: string
+
+beforeAll(async () => {
+  db = new PGlite()
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create role service_role bypassrls;
+    alter default privileges in schema public grant execute on functions to anon, authenticated;
+  `)
+  await db.exec(await readFile('docs/safe-ai/pilot-quota.sql', 'utf8'))
+  const { rows } = await db.query<{ sql: string }>(
+    'select pg_get_functiondef($1::regprocedure) as sql', [rpc],
+  )
+  definition = rows[0].sql
+}, 60_000)
+beforeEach(async () => { await db.exec('begin') })
+afterEach(async () => { await db.exec('rollback') })
+afterAll(async () => { await db?.close() }, 60_000)
+
+async function reserve(
+  id: string | null = owner, cost: number | null = 5000,
+  organization: string | null = org, projectId: string | null = project, fingerprint: string | null = digest,
+) {
+  const { rows } = await db.query<{ allowed: boolean }>(
+    `select public.reserve_safe_ai_pilot(p_owner => $1, p_cost_micro_usd => $2,
+       p_org => $3, p_project => $4, p_key_fingerprint => $5) as allowed`,
+    [id, cost, organization, projectId, fingerprint],
+  )
+  return rows[0].allowed
+}
+
+// Only this in-memory database gets a frozen clock. The reviewed SQL has no
+// caller-supplied time or session override and remains testable past the cutoff.
+async function fixture(now = at) {
+  expect(definition).toContain('pg_catalog.clock_timestamp()')
+  await db.exec(definition.replace('pg_catalog.clock_timestamp()', `timestamptz '${now}'`))
+  await db.query(`
+    insert into safe_ai_private.pilot_proof (
+      singleton, owner_id, org, project, key_fingerprint, new_dedicated_production_key_verified,
+      environment, model, production_approved,
+      approved_calls, approved_micro_usd, approval_ends_at,
+      business_free_only, card_charges_blocked, auto_recharge_disabled,
+      paid_renewal_disabled, fees_blocked, provider_key_hard_cap_verified, provider_key_hard_cap_micro_usd,
+      verified_cost_with_margin_micro_usd, free_credit_micro_usd,
+      credit_ends_at, verified_at, proof_expires_at
+    ) values (
+      true, $1, $3, $4, $5, true, 'production', 'gpt-5.4-nano', true, 1, 5000, '2027-01-02T21:00:00Z',
+      true, true, true, true, true, true, 5000, 4500, 5000, '2027-01-02T21:00:00Z',
+      $2::timestamptz, $2::timestamptz + interval '15 seconds'
+    )`, [owner, now, org, project, digest])
+}
+
+it('exposes exactly one required five-parameter RPC with no unbound overload', async () => {
+  const { rows } = await db.query(`
+    select proargnames as names, pronargdefaults as defaults, oid = $1::regprocedure as signature
+    from pg_proc where pronamespace = 'public'::regnamespace and proname = 'reserve_safe_ai_pilot'`, [rpc])
+  expect(rows).toEqual([{
+    names: ['p_owner', 'p_cost_micro_usd', 'p_org', 'p_project', 'p_key_fingerprint'],
+    defaults: 0, signature: true,
+  }])
+})
+
+it('denies a real-clock RPC with no externally verified proof', async () => {
+  await db.exec('set local role service_role')
+  expect(await reserve()).toBe(false)
+})
+
+it('binds two simulated function workers to one real SQL hold without storing the question or credentials',async()=>{
+  await fixture()
+  await db.exec('set local role service_role')
+  const env = {
+    VERCEL_ENV:'production', SAFE_AI_PILOT_OWNER_ID:owner, SAFE_AI_PILOT_ACTIVE:'true',
+    SAFE_AI_PILOT_ANSWERS:'true', SAFE_AI_PILOT_OPENAI_KEY:offlineKey, SAFE_AI_PILOT_ORG:org,
+    SAFE_AI_PILOT_PROJECT:project, SUPABASE_URL:'https://demo.supabase.co', SUPABASE_SERVICE_ROLE_KEY:'fake-db',
+  }
+  const host='www.safeinturkiye.com'
+  const input={language:'es',question:'¿Cómo puedo planear una tarde tranquila en Estambul?'}
+  const request = {method:'POST', headers:{authorization:'Bearer fake.user.token',host,origin:'https://'+host,
+    'sec-fetch-site':'same-origin','content-type':'application/json','x-safe-ai-consent':'one-question'}, body:input}
+  const reply={topic:'visit',language:'es',answer:'Elige un museo y después busca un restaurante en el mismo barrio para reducir los desplazamientos.'}
+  let dispatches=0
+  const transport:typeof fetch=async (url,options)=>{
+    if(String(url).endsWith('/auth/v1/user'))return Response.json({id:owner,email_confirmed_at:'confirmed'})
+    if(String(url).includes('/profiles?'))return Response.json([{role:'admin'}])
+    const body=JSON.parse(String(options?.body))
+    if(String(url).endsWith('/rpc/reserve_safe_ai_pilot')){
+      expect(Object.keys(body).sort()).toEqual(['p_cost_micro_usd','p_key_fingerprint','p_org','p_owner','p_project'])
+      return Response.json(await reserve(body.p_owner,body.p_cost_micro_usd,body.p_org,body.p_project,body.p_key_fingerprint))
+    }
+    expect(url).toBe('https://api.openai.com/v1/responses')
+    expect(JSON.parse(body.input)).toEqual(input)
+    dispatches++
+    return Response.json({status:'completed',usage:{input_tokens:300,output_tokens:55},
+      output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(reply)}]}]})
+  }
+  const results=await Promise.all([1,2].map(()=>pilotHandler(env,transport,()=>Date.parse(at))(request)))
+  expect(results.find(r=>r.status===200)?.body).toEqual(reply)
+  expect(results.find(r=>r.status===503)?.body).toEqual({enabled:false})
+  expect(dispatches).toBe(1)
+  await db.exec('reset role')
+  const hold=await db.query<Record<string, unknown>>('select * from safe_ai_private.pilot_hold')
+  expect(hold.rows).toHaveLength(1)
+  expect(Object.keys(hold.rows[0]).sort()).toEqual(['micro_usd','reserved_at','singleton'])
+})
+
+it.each(['anon', 'authenticated'])('blocks %s even with legacy default grants', async role => {
+  const { rows } = await db.query(`
+    select has_schema_privilege($1, 'safe_ai_private', 'USAGE') as internal,
+           has_function_privilege($1, $2, 'EXECUTE') as rpc`, [role, rpc])
+  expect(rows).toEqual([{ internal: false, rpc: false }])
+  await db.exec(`set local role ${role}`)
+  await expect(reserve()).rejects.toMatchObject({ code: '42501' })
+})
+
+it('allows neither arming nor a reset from the server role, including TRUNCATE', async () => {
+  const { rows } = await db.query(`
+    select has_function_privilege('service_role', $1, 'EXECUTE') as rpc,
+           has_schema_privilege('service_role', 'safe_ai_private', 'CREATE') as can_create,
+           has_table_privilege('service_role', 'safe_ai_private.pilot_proof',
+             'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') as can_arm,
+           has_table_privilege('service_role', 'safe_ai_private.pilot_hold',
+             'UPDATE,DELETE,TRUNCATE,TRIGGER') as can_reset`, [rpc])
+  expect(rows).toEqual([{ rpc: true, can_create: false, can_arm: false, can_reset: false }])
+  await db.exec('set local role service_role')
+  await expect(db.exec('truncate safe_ai_private.pilot_hold')).rejects.toMatchObject({ code: '42501' })
+})
+
+it('rejects unknown balance and missing billing evidence at the storage boundary', async () => {
+  await fixture()
+  for (const column of ['free_credit_micro_usd', 'verified_at', 'card_charges_blocked',
+    'provider_key_hard_cap_verified', 'org', 'project', 'key_fingerprint', 'provider_key_hard_cap_micro_usd']) {
+    await db.exec('savepoint invalid')
+    await expect(db.exec(`update safe_ai_private.pilot_proof set ${column} = null`))
+      .rejects.toMatchObject({ code: '23502' })
+    await db.exec('rollback to invalid')
+  }
+})
+
+it('rejects invalid identifier syntax and noncanonical fingerprints in the proof', async () => {
+  await fixture()
+  for (const [column, value] of [
+    ['org', 'org-'], ['org', 'org-ü'], ['org', 'org-' + 'a'.repeat(129)],
+    ['project', 'proj-X'], ['project', 'proj_ a'], ['project', 'proj_a\n'],
+    ['key_fingerprint', digest.toUpperCase()], ['key_fingerprint', digest.slice(1)],
+    ['key_fingerprint', 'z'.repeat(64)], ['key_fingerprint', digest + '\n'],
+  ]) {
+    await db.exec('savepoint invalid')
+    await expect(db.query(`update safe_ai_private.pilot_proof set ${column} = $1`, [value]))
+      .rejects.toMatchObject({ code: '23514' })
+    await db.exec('rollback to invalid')
+  }
+})
+
+it('fails closed for missing or different org, project and key without consuming a valid slot', async () => {
+  await fixture()
+  await db.exec('set local role service_role')
+  for (const wrong of [null, '', org.toLowerCase(), 'org-Other']) {
+    expect(await reserve(owner, 5000, wrong)).toBe(false)
+  }
+  for (const wrong of [null, '', project.toLowerCase(), 'proj_Other']) {
+    expect(await reserve(owner, 5000, org, wrong)).toBe(false)
+  }
+  for (const wrong of [null, '', localDigest, digest.toUpperCase(), digest + ' ']) {
+    expect(await reserve(owner, 5000, org, project, wrong)).toBe(false)
+  }
+  expect(await reserve()).toBe(true)
+})
+
+it.each([
+  "environment = 'preview'", "model = 'other'", 'production_approved = false',
+  'approved_calls = 0', 'approved_calls = 2', 'approved_micro_usd = 4999', 'approved_micro_usd = 5001',
+  'business_free_only = false', 'card_charges_blocked = false', 'auto_recharge_disabled = false',
+  'paid_renewal_disabled = false', 'fees_blocked = false', 'provider_key_hard_cap_verified = false',
+  'new_dedicated_production_key_verified = false',
+  'provider_key_hard_cap_micro_usd = 4499', 'provider_key_hard_cap_micro_usd = 5001',
+  'verified_cost_with_margin_micro_usd = 0', 'verified_cost_with_margin_micro_usd = 4495',
+  'verified_cost_with_margin_micro_usd = 5001',
+  'free_credit_micro_usd = 0', 'free_credit_micro_usd = 4999',
+  "approval_ends_at = verified_at + interval '15 seconds'", "approval_ends_at = '2027-01-02T21:00:01Z'",
+  "credit_ends_at = verified_at", "credit_ends_at = '2027-01-02T21:00:01Z'",
+  "verified_at = verified_at + interval '1 second'", "proof_expires_at = verified_at",
+  "proof_expires_at = verified_at + interval '15.001 seconds'",
+  "verified_at = verified_at - interval '12 seconds', proof_expires_at = verified_at + interval '3 seconds'",
+  "verified_at = verified_at - interval '16 seconds', proof_expires_at = verified_at - interval '1 second'",
+])('fails closed for %s', async invalid => {
+  await fixture()
+  await db.exec(`update safe_ai_private.pilot_proof set ${invalid}; set local role service_role`)
+  expect(await reserve()).toBe(false)
+})
+
+it.each(['2027-01-02T20:59:45Z', '2027-01-02T21:00:00Z', '2027-01-03T00:00:00Z'])(
+  'blocks the cutoff and insufficient dispatch time at %s even with fresh proof', async now => {
+    await fixture(now)
+    await db.exec('set local role service_role')
+    expect(await reserve()).toBe(false)
+  },
+)
+
+it('requires the approved owner and exact full hold, without spending a slot on invalid input', async () => {
+  await fixture()
+  await db.exec('set local role service_role')
+  expect(await reserve(null)).toBe(false)
+  expect(await reserve(other)).toBe(false)
+  for (const cost of [null, 0, -1, 1, 4999, 5001]) expect(await reserve(owner, cost)).toBe(false)
+  expect(await reserve()).toBe(true)
+})
+
+it('allows a single hold across queued retries, failure and a changed owner', async () => {
+  await fixture()
+  await db.exec('set local role service_role')
+  // PGlite serializes these on one connection. The global primary key enforces
+  // the same invariant for independent workers on a shared PostgreSQL database.
+  const attempts = await Promise.all(Array.from({ length: 10 }, () => reserve()))
+  expect(attempts.filter(Boolean)).toHaveLength(1)
+  // Simulate a failed upstream call. Even replacing proof cannot revive the slot.
+  expect(await reserve()).toBe(false)
+  await db.exec('reset role')
+  await db.query('update safe_ai_private.pilot_proof set owner_id = $1', [other])
+  await db.exec('set local role service_role')
+  expect(await reserve(other)).toBe(false)
+  await db.exec('reset role')
+  expect((await db.query('select micro_usd from safe_ai_private.pilot_hold')).rows).toEqual([{ micro_usd: 5000 }])
+})

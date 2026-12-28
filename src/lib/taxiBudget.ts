@@ -1,4 +1,5 @@
 import { distanceFare } from './taxiCalculation.ts';
+import { currentOfficialTable, officialTaxiTables } from './taxiOfficialRates.ts';
 
 type Sample = { opening:number; km:number; minimum:number; after5?:number; districts?:string[] };
 type Budget = { samples:Sample[]; sources:string[]; scope:string; reviewedAt:string };
@@ -6,14 +7,21 @@ function sample(opening:number, km:number, minimum:number, districtNames?:string
   return { opening, km, minimum, after5, districts:districtNames?.split('|') };
 }
 
+function municipalBudget(city: string, directory: string): Budget {
+  const table = officialTaxiTables[city]
+  return {
+    scope: table.sourceName,
+    reviewedAt: table.lastVerified,
+    sources: [table.sourceUrl, directory],
+    samples: table.rates.filter(rate => rate.vehicle === 'YELLOW').map(rate => ({
+      opening: rate.openingFare, km: rate.perKm, minimum: rate.minimumFare, districts: rate.districts,
+    })),
+  }
+}
+
 // Local planning examples reviewed individually. A review date is not a tariff effective date.
 export const taxiBudgets:Record<string,Budget> = {
-  'İstanbul': {
-    scope:'Standard yellow taxi', reviewedAt:'2026-11-21',
-    samples:[sample(71.94, 47.92, 230)],
-    sources:['https://iteo.org.tr/haber/yeni-taksimetre-tarifesi-yururluge-girdi',
-      'https://tuhim.ibb.gov.tr/media/27494/taksi-ta%C5%9F%C4%B1mac%C4%B1l%C4%B1%C4%9F%C4%B1-%C3%BCcret-tarifesi.pdf'],
-  },
+  'İstanbul': municipalBudget('İstanbul', 'https://tuhim.ibb.gov.tr/ucret-tarifeler/'),
   'Ankara': {
     scope:'Ankara metered taxis', reviewedAt:'2026-11-21',
     samples:[sample(65, 40, 200)],
@@ -26,16 +34,7 @@ export const taxiBudgets:Record<string,Budget> = {
       sample(60, 70, 250, 'Gazipaşa|Alanya|Manavgat|Serik|Akseki|Gündoğmuş|İbradı|Korkuteli|Kemer|Kumluca|Elmalı|Finike|Kaş|Demre')],
     sources:['https://www.antalyakorfez.com/antalyada-taksimetre-tartismasi-mehmet-ali-alkandan-aciklama'],
   },
-  'İzmir': {
-    scope:'Municipal decision 524, standard taxi tables on pages 1–8', reviewedAt:'2026-11-21',
-    samples:[sample(40, 54, 210, 'Balçova|Bayraklı|Bornova|Buca|Çiğli|Gaziemir|Güzelbahçe|Karabağlar|Karşıyaka|Konak|Narlıdere|Aliağa|Bayındır|Foça|Kemalpaşa|Menderes|Menemen|Seferihisar|Torbalı|Urla'),
-      sample(64, 68, 310, 'Çeşme|Selçuk'),
-      sample(64, 68, 280, 'Karaburun'),
-      sample(64, 68, 210, 'Tire|Ödemiş|Kiraz|Beydağ'),
-      sample(55.2, 62, 280, 'Bergama|Kınık|Dikili')],
-    sources:['https://tuhim.izmir.bel.tr/tr/Tasitlar/1',
-      'https://www.izmir.bel.tr/IBB-IZMIRBB-C1/Paylasim/MeclisKararOzetleri/24042026_102247_KararOzet_04.524%20b%C3%BCt%C3%A7e.pdf'],
-  },
+  'İzmir': municipalBudget('İzmir', 'https://tuhim.izmir.bel.tr/tr/Tasitlar/1'),
   'Muğla': {
     scope:'Province-wide, effective 16 November, includes Bodrum', reviewedAt:'2026-11-21',
     samples:[sample(180, 60, 300)],
@@ -79,7 +78,7 @@ export const taxiBudgets:Record<string,Budget> = {
       'https://cappadociareviews.com/cappadocia-taxi-prices/'],
   },
   'Kayseri': {
-    scope:'Kayseri metered taxi, including the Kayseri airport gateway to Cappadocia', reviewedAt:'2026-11-21',
+    scope:'Kayseri Büyükşehir Belediyesi — 11.05.2026 / 215, pp. 26–27', reviewedAt:'2026-12-28',
     samples:[sample(75, 65, 225)],
     sources:['https://kayseri.bel.tr/uploads/karar-ozet/report-22-05-2026-14-52.PDF'],
   },
@@ -105,9 +104,16 @@ export function budgetIsCurrent(reviewedAt:string, now=Date.now()) {
   return now >= expires - BUDGET_RECHECK_DAYS*86400000 && now < expires;
 }
 
-export function taxiBudgetRange(city:string, distances:number[], vehicle='YELLOW', now=Date.now(), district?:string) {
+export function taxiBudgetFor(city: string, now = Date.now()) {
   const budget = Object.hasOwn(taxiBudgets,city) ? taxiBudgets[city] : undefined;
-  if (!budget || vehicle !== 'YELLOW' || !budgetIsCurrent(budget.reviewedAt,now)) return null;
+  if (!budget) return null;
+  if (Object.hasOwn(officialTaxiTables, city)) return currentOfficialTable(city, now) ? budget : null;
+  return budgetIsCurrent(budget.reviewedAt,now) ? budget : null;
+}
+
+export function taxiBudgetRange(city:string, distances:number[], vehicle='YELLOW', now=Date.now(), district?:string) {
+  const budget = taxiBudgetFor(city, now);
+  if (!budget || vehicle !== 'YELLOW') return null;
   if (!distances.length || distances.some(km=>!Number.isFinite(km) || km<=0)) throw new Error('INVALID_FARE_INPUT');
 
   // Use only the resolved origin's administrative district. A missing district may still

@@ -1,10 +1,13 @@
-import {expect,it} from 'vitest';
+import {afterAll,expect,it,vi} from 'vitest';
+// Explicit rollback only. Corporate addresses are the new default.
+vi.hoisted(()=>{vi.stubEnv('VITE_CORPORATE_CONTACTS','false')});
+afterAll(()=>vi.unstubAllEnvs());
 import {renderToStaticMarkup} from 'react-dom/server';
 import SiteInformation from '../components/SiteInformation';
 import {siteOperatorName,operatorLabel,operatorContact,supportEmail} from '../lib/siteOperator';
 import {informationUi,informationLanguages} from '../lib/informationUi';
 import {siteInformation} from '../lib/siteInformation';
-it('publishes only the approved operator identity, without inventing a mailbox or company',()=>{
+it('restores the earlier operator contact when corporate contacts are disabled',()=>{
  expect(siteOperatorName).toBe('Mustafa Kaan Eli');
  expect(supportEmail).toBe('elimust503@gmail.com');
  for(const lang of ['en','tr','de','fr','es','ar','ru','zh']){
@@ -20,7 +23,7 @@ it('publishes only the approved operator identity, without inventing a mailbox o
  }
 });
 for(const lang of Object.keys(informationLanguages)){
- it(`renders all information pages with localized navigation and support in ${lang}`,()=>{
+ it(`keeps localized support in ${lang} when corporate contacts are disabled`,()=>{
   expect(informationUi[lang]).toHaveLength(10);
   for(const page of ['privacy','terms','about','contact'] as const){
    const html=renderToStaticMarkup(<SiteInformation page={page} initialLanguage={lang}/>);

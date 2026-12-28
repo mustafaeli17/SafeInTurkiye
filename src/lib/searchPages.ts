@@ -27,7 +27,8 @@ export function searchPageSchema(path:string,lang:string){
 export function searchPage(path:string,lang:string){
  const copy=searchCopy[lang]??searchCopy.en;
  const city=publicCities.find(c=>'/cities/'+c.slug===path);
- const section=Object.entries(routes).find(([,r])=>r.path===path)?.[0];
+ const section=import.meta.env?.DEV && import.meta.env.MODE==='safe-ai' && path==='/safe-ai'
+  ? 'assistant' : Object.entries(routes).find(([,r])=>r.path===path)?.[0];
  const info=informationPages.find(p=>'/'+p===path);
  let highlights:{name:string;detail:string}[]=[];
  let source:string|undefined;

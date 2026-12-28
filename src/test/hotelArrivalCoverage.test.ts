@@ -47,7 +47,7 @@ describe('hotel arrival airport coverage',()=>{
     expect(getCurrentTaxiTariffs).not.toHaveBeenCalled()
   })
   it('selects the airport district when applying a local planning budget',async()=>{
-    vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-24T10:00:00Z'))
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-29T10:00:00Z'))
     providers()
     const stay=hotel('Çeşme','İzmir')
     const result=await loadHotelArrival('ADB',stay.coordinates,'en',new AbortController().signal,stay)
@@ -55,6 +55,8 @@ describe('hotel arrival airport coverage',()=>{
     // Gaziemir (pickup) = 40 + 20×54. Çeşme (destination) has a different meter.
     expect(result.taxi?.fare).toMatchObject({amount:1120,verified:false})
     vi.setSystemTime(new Date('2027-01-20T10:00:00Z'))
+    expect((await loadHotelArrival('ADB',stay.coordinates,'en',new AbortController().signal,stay)).taxi?.fare).toMatchObject({amount:1120,verified:false})
+    vi.setSystemTime(new Date('2027-03-01T10:00:00Z'))
     expect((await loadHotelArrival('ADB',stay.coordinates,'en',new AbortController().signal,stay)).taxi?.fare).toBeNull()
   })
   it('distinguishes a malformed upstream response from zero results',async()=>{

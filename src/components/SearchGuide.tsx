@@ -2,7 +2,8 @@ import {searchPage} from '../lib/searchPages';
 import {localizePath} from '../lib/searchLocales';
 import {informationUi} from '../lib/informationUi';
 import {practicalFaq,practicalSources,practicalVerifiedAt} from '../data/practicalFaq';
-import {siteOperatorName,supportEmail} from '../lib/siteOperator';
+import {siteOperatorName,generalEmail,corporateContactsEnabled} from '../lib/siteOperator';
+import CorporateContacts from './CorporateContacts';
 import {searchIntentGuides} from '../data/searchIntentGuides';
 import type {SearchLanguage} from '../lib/searchLocales';
 
@@ -25,7 +26,8 @@ export function SearchGuide({path,lang,standalone=false}:{path:string;lang:strin
    {(practicalFaq[lang]??practicalFaq.en).map(([q,a])=><details key={q} className={disclosureClass}><summary className={summaryClass}><span>{q}</span><Chevron/></summary><p className="px-4 pb-4">{a}</p></details>)}
    <p><time dateTime={practicalVerifiedAt}>{practicalVerifiedAt}</time> · {practicalSources.map((url,i)=><a key={url} className="underline me-3" href={url} rel="noopener noreferrer">{i===0?'FCDO':'AFAD'}</a>)}</p>
   </>}
-  {page.info&&<p className="break-words">{siteOperatorName} · <a href={'mailto:'+supportEmail}>{supportEmail}</a></p>}
+  {page.info && <p className="break-words">{siteOperatorName}{!(page.info==='contact'&&corporateContactsEnabled) && <> · <a href={'mailto:'+generalEmail}>{generalEmail}</a></>}</p>}
+  {page.info==='contact' && corporateContactsEnabled && <CorporateContacts lang={lang}/>}
   <details className={disclosureClass}>
    <summary className={summaryClass}><span>{ui[3]}</span><Chevron/></summary>
    <nav aria-label={ui[3]} className="grid grid-cols-1 gap-2 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-3">{page.links.map(link=><a key={link.href} className="flex min-h-11 items-center rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2 font-medium text-blue-700 transition-colors hover:border-blue-200 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500" href={link.href}>{link.label}</a>)}</nav>

@@ -3,6 +3,7 @@ import PageNotice from './components/PageNotice';
 import { useEffect, useState, lazy, Suspense } from 'react';
 import App from './App';
 import {sectionFromPath} from './lib/sectionNavigation';
+import {pilotBuild} from './services/safeAiPilot';
 import {navigateTo,useBrowserLocation} from './lib/browserNavigation';
 import {retiredPlannerLocation} from './lib/retiredPlannerLocation';
 import {retiredDirectoryDestination} from './lib/retiredDirectory';
@@ -48,7 +49,7 @@ export default function TravelApp() {
   const entry=localized&&!candidate?.description[language]?undefined:candidate;
   const back=()=>navigateTo('/');
   const city=publicCities.find(item=>path.replace(/\/$/,'')===`/cities/${item.slug}`);
-  const section=sectionFromPath(path);
+  const section=sectionFromPath(path,pilotBuild);
   if(['/privacy','/terms','/about','/contact'].includes(path))return <SiteInformation page={path.slice(1) as 'privacy'|'terms'|'about'|'contact'} initialLanguage={language}/>;
   if(section||city||path==='/')return <App initialLanguage={language}/>;
   if(match && remote?.path!==path)return <PageLoading lang={language}/>;

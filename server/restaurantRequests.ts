@@ -1,6 +1,7 @@
 import {createHash,createHmac} from 'node:crypto';
 import {validBookingTime} from '../src/lib/bookingTime.js';
-import {supportEmail} from '../src/lib/siteOperator.js';
+// Existing internal notification destination is independent from public support.
+const supportEmail='elimust503@gmail.com';
 export type ReservationHttpRequest={method?:string;headers:Record<string,string|string[]|undefined>;body?:unknown};
 export type ReservationHttpResponse={status:(n:number)=>ReservationHttpResponse;json:(body:unknown)=>unknown;setHeader:(name:string,value:string)=>void};
 export function reservationBackend(){

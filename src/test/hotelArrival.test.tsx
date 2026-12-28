@@ -80,7 +80,7 @@ describe('Istanbul hotel arrival',()=>{
     expect(html({...empty,transitStatus:'unavailable'})).toContain(hotelArrivalCopy.tr.lookupError)
   })
   it('keeps taxi results when transit fails and identifies the current planning fallback',async()=>{
-    vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-22T10:00:00Z'))
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-29T10:00:00Z'))
     vi.mocked(getCurrentTaxiTariffs).mockRejectedValue(new Error('offline'))
     providers({routes:[{duration:2400,distance:40000}]},new Error('busy'))
     expect(await comparison()).toMatchObject({taxi:{fare:{verified:false}},transit:null})

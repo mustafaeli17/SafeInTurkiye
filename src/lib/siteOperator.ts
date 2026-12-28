@@ -1,8 +1,19 @@
+/// <reference types="vite/client" />
 // Name explicitly approved for public display by the site owner.
 // Do not substitute a proposed brand for a registered legal entity.
 export const siteOperatorName='Mustafa Kaan Eli';
-// Owner explicitly approved this mailbox for public support contact.
-export const supportEmail='elimust503@gmail.com';
+// The previous contact is only used for an explicit rollback.
+export const corporateContactsEnabled = import.meta.env.VITE_CORPORATE_CONTACTS !== 'false';
+const currentEmail = corporateContactsEnabled ? '' : 'elimust503@gmail.com';
+export const corporateMailboxes = corporateContactsEnabled ? {
+  info: 'info@safeinturkiye.com',
+  support: 'support@safeinturkiye.com',
+  partnerships: 'partnerships@safeinturkiye.com',
+  marketing: 'marketing@safeinturkiye.com',
+  social: 'social@safeinturkiye.com',
+} as const : null;
+export const generalEmail = corporateMailboxes?.info ?? currentEmail;
+export const supportEmail = corporateMailboxes?.support ?? currentEmail;
 export const operatorLabel:Record<string,string>={en:'Site operated by',tr:'Siteyi yöneten kişi',de:'Verantwortlich für die Website',fr:'Responsable du site',es:'Responsable del sitio',ar:'المسؤول عن الموقع',ru:'Сайт управляется',zh:'网站运营者'};
 export const operatorContact:Record<string,string>={
  en:'Restaurant reservation requests remain closed. No support hours or response time are guaranteed. For emergencies in Türkiye call 112; this website is not an emergency service.',

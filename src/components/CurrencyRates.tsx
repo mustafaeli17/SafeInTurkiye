@@ -52,8 +52,9 @@ export default function CurrencyRates({ lang = 'en', nearby, guide, city = 'İst
   const location=useBrowserLocation();
   const place=new URLSearchParams(location.split('?')[1]).get('place');
   const requestedBureau=nearby && place && (/^google:[A-Za-z0-9_-]{1,250}$/.test(place) || (place.startsWith('cms:exchange_offices:') && validEditorialDetailId(place))) ? place : null;
-  const [section,setSection]=useState(requestedBureau?'exchange-bureaux':'exchange-converter');
-  useEffect(()=>{if(requestedBureau)setSection('exchange-bureaux');},[requestedBureau]);
+  const showBureaux = nearby && new URLSearchParams(location.split('?')[1]).get('tab') === 'bureaux';
+  const [section,setSection]=useState(requestedBureau || showBureaux ? 'exchange-bureaux':'exchange-converter');
+  useEffect(()=>{if(requestedBureau || showBureaux)setSection('exchange-bureaux');},[requestedBureau,showBureaux]);
   const [retry, setRetry] = useState(0);
   const [amount, setAmount] = useState('100');
   const [from, setFrom] = useState<CurrencyCode>('EUR');

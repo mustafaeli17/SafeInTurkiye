@@ -3,7 +3,10 @@ import {taxiBudgetRange,taxiBudgets} from '../lib/taxiBudget';
 import {searchDestinations} from '../lib/searchDestinations';
 
 const now = Date.parse('2026-11-21T12:00:00Z');
-const fare = (city:string, km:number[], district?:string) => taxiBudgetRange(city, km, 'YELLOW', now, district);
+const fare = (city:string, km:number[], district?:string) => {
+ const review = Object.hasOwn(taxiBudgets, city) ? taxiBudgets[city].reviewedAt : '2026-11-21';
+ return taxiBudgetRange(city, km, 'YELLOW', Date.parse(review+'T12:00:00Z'), district);
+};
 
 it.each([
  ['İstanbul',550], ['Ankara',470], ['Antalya',540,'Muratpaşa'], ['Nevşehir',700],

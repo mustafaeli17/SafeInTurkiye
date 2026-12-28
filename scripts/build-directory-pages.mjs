@@ -83,6 +83,12 @@ try{
     .replace('<div id="root"></div>','<div id="root">'+renderToStaticMarkup(createElement(SearchGuide,{path,lang,standalone:true}))+'</div>');
    const dir='dist'+(localized==='/'?'':localized);
    await mkdir(dir,{recursive:true});await writeFile(dir+'/index.html',html);locations.push(url);
+   if(path==='/guides' && renderer.config.env.VITE_SAFE_AI_PILOT==='true'){
+    // Direct requests start with the public guide. Only the authenticated app can switch the UI.
+    const pilotDir='dist'+localizePath('/safe-ai',lang);
+    await mkdir(pilotDir,{recursive:true});
+    await writeFile(pilotDir+'/index.html',html.replace('</head>','<meta id="pilot-robots" name="robots" content="noindex"></head>'));
+   }
   }
  }
  // A single static error document keeps the host's 404 status. Paths with a

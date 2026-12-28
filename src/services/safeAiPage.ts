@@ -1,0 +1,97 @@
+import { safeAiPageCopy } from '../data/safeAiPageCopy'
+import { publicCities } from '../lib/publicRoutes'
+import { searchDestinations } from '../lib/searchDestinations'
+import { searchLanguages, type SearchLanguage } from '../lib/searchLocales'
+import { getGuideRows } from '../data/travelFaqRows'
+import { distanceInMeters } from './nearbyPlaces'
+import { hasPrivateData, localTopic, type SafeTopic } from './safeGuide'
+import { searchCityMentions, normalizeSearchText } from './searchCities'
+import { safeDiningIntent } from './safeAiDining'
+
+export const suggestions = ['taxi', 'transit', 'exchange', 'pharmacy', 'visit', 'dining', 'stay', 'tours', 'discover', 'urgent'] as const
+export type GuideTurn = {
+  text: string
+  topic: SafeTopic | 'ferry' | 'exchange' | 'unknown' | 'private' | 'visit' | 'dining' | 'stay' | 'tours' | 'discover'
+  city: string
+}
+
+const normalize = (q: string) => normalizeSearchText(q).replace(/[^\p{N}\p{L}]/gu, '')
+const examples = new Map<string, GuideTurn['topic']>()
+const faqTopics = ['istanbulCard','ankaraCard','izmirCard','antalyaCard','departures','meter',
+  'currency','location','booking',null,'openingHours','sights','balloons','availability',
+  'emergency','earthquake','lostCard','bookingLink','accessibility','offline'] as const
+for (const language of searchLanguages) {
+  getGuideRows(language).forEach((row, index) => {
+    const key = faqTopics[index]
+    if (key) examples.set(normalize(row[language === 'tr' ? 0 : 1]), key)
+  })
+}
+for (const copy of Object.values(safeAiPageCopy)) {
+  examples.set(normalize(copy.example), 'ferry')
+  for (const key of suggestions) examples.set(normalize(copy[key]), key === 'urgent' ? 'emergency' : key)
+}
+
+const citiesByTopic: Partial<Record<SafeTopic, string>> = {
+  istanbulCard: 'istanbul', ankaraCard: 'ankara', izmirCard: 'izmir', antalyaCard: 'antalya', balloons: 'cappadocia',
+}
+
+const localTools = new Set<GuideTurn['topic']>(['taxi','transit','exchange','pharmacy','visit','dining','stay','tours','discover','nearby'])
+export const usesCity = (turn: GuideTurn) => localTools.has(turn.topic)
+export const needsCity = (turn: GuideTurn) => !turn.city && usesCity(turn)
+
+// Keep only the active request. A city-only clarification can complete it once.
+export function pageQuestion(value: string, selected = '', pending?: GuideTurn): GuideTurn {
+  const text = value.trim().slice(0, 300)
+  const topic = localTopic(text)
+  const sensitive = hasPrivateData(text)
+  if (topic === 'emergency' || topic === 'earthquake') return { topic, text: sensitive ? '' : text, city: selected }
+  if (sensitive) return { text: '', topic: 'private', city: selected }
+  const normalized = normalize(text)
+  const example = examples.get(normalized)
+  const mentions = searchCityMentions(text)
+  const city = (topic && citiesByTopic[topic]) || (mentions.length > 1 ? '' : mentions[0] || selected)
+  if (example === 'ferry' || ((!topic || topic === 'transit') &&
+    /^(?:istanbul)?eminonu(?:nden|den|ndan)?kadikoy(?:e|a)?(?:vapur(?:u|la)?|nasilgid(?:erim|ilir|ebilirim)|ferry)?$/.test(normalized))) {
+    return { text, topic: 'ferry', city: 'istanbul' }
+  }
+  if (example) return { text, topic: example, city }
+  if (safeDiningIntent(text)) return {text, topic:'dining', city}
+  if (!topic || topic === 'nearby' || topic === 'sights') {
+    const q = normalizeSearchText(text)
+    if (/\b(?:hotel\w*|otel\w*|konakla\w*|kalabilirim|hostels?|stay|alojamiento|unterkunft|hebergement)\b|отел|гостиниц|فندق|فنادق|酒店|住宿/.test(q)) return {text, topic:'stay', city}
+    if (/\b(?:restoran\w*|restaurant\w*|lokanta\w*|yemek|kahvalti|eat|dining|comer|essen|manger)\b|ресторан|поесть|مطعم|مطاعم|餐厅|吃饭/.test(q)) return {text, topic:'dining', city}
+    if (/\b(?:turlar\w*|tur|turu|tours?|excursi\w*|fuhrungen|visites? guidees?)\b|экскурс|جولات|جولة|旅行团|一日游/.test(q)) return {text, topic:'tours', city}
+    if (/sehir rehberi|kesfedebil|city guide|stadtfuhrer|guide de la ville|guia de la ciudad|гид по городу|دليل المدينة|城市指南/.test(q)) return {text, topic:'discover', city}
+    if (/\b(?:muze\w*|museum\w*|museo\w*|musee\w*|aktivite\w*|activities)\b|музе|متحف|متاحف|博物馆/.test(q)) return {text, topic:'visit', city}
+  }
+  if (topic === 'currency' && /doviz(ci|buro|bozdur)|exchange(money|bureau|office)|wechselstube|bureaudechange|casadecambio|обменник|صرافة|兑换点/.test(normalized)) {
+    return { text, topic: 'exchange', city }
+  }
+  if (!topic && /hangihat|nasilgide|nasilulasi|howdoigetfrom|whichline|whatline/.test(normalized)) {
+    return { text, topic: 'transit', city }
+  }
+  if (!topic && pending && needsCity(pending) && mentions.length === 1) return { ...pending, city }
+  return { text, topic: topic ?? 'unknown', city }
+}
+
+export function closestGuideCity(lat: number, lng: number): string | undefined {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return
+  // Only suggest a nearby guide. Never silently pick a distant destination.
+  let limit = 60_000
+  let nearest: string | undefined
+  for (const city of publicCities) {
+    const center = searchDestinations[city.name as keyof typeof searchDestinations]
+    if (!center) continue
+    const meters = distanceInMeters({ lat, lng }, center)
+    if (meters < limit) {
+      nearest = city.slug
+      limit = meters
+    }
+  }
+  return nearest
+}
+
+export function ferrySchedule(lang: SearchLanguage) {
+  return 'https://sehirhatlari.istanbul/' + (lang === 'tr' ? 'tr' : 'en') +
+    '/seferler/ic-hatlar/istanbul-ici-hatlar/kadikoy-karakoy-eminonu-163'
+}

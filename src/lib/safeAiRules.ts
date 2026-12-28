@@ -1,0 +1,57 @@
+import type { SearchLanguage } from './searchLocales.js'
+import { hasPrivateData, localTopic } from '../services/safeGuide.js'
+
+export const pilotTopics = ['taxi','transit','currency','pharmacy','visit','dining','stay','tours','nearby','discover'] as const
+export type PilotTopic = typeof pilotTopics[number]
+export type PilotAnswer = {topic:PilotTopic;answer:string;language:SearchLanguage}
+
+// Critical topics always stay with the reviewed guide. This is a conservative
+// additional filter for the private pilot, not automatic anonymization.
+const restricted = /(?:emergen|ambulanc|earthquake|chest pain|diagnos|prescrib|antibiot|dosage|medicine to take|medical|injured|bleeding|symptom|suicid|heart attack|first aid|police|accident|fire brigade|surgery|pregnan|acil|deprem|ilk yard[ıi]m|göğüs ağr|hastay|teşhis|tedavi|intihar|yaralan|kanama|hamiley|doktor|ilaç|antibiyotik|notfall|schmerz|erdbeben|arzt|behandlung|medikament einnehmen|urgenc|médic|douleur|séisme|traitement|dolor|tratamiento|terremoto|emergencia|врач|диагноз|лечен|боль|помощ|землетряс|полици|طوارئ|إسعاف|زلزال|علاج|ألم|تشخيص|جرعة|الشرطة|救护|地震|报警|急救|疼|治疗|吃药|剂量|visa\b|legal advice|guarantee|garanti|garantiz|гарант|ضمان|保证|officially confirmed|confirmed reservation|kesin fiyat|confirmed booking|open now|opens at|closes at|stündlich|abierto ahora|şu an açık|مفتوح الآن|营业时间)/iu
+const unsafe = /[\p{Cc}\u202a-\u202e\u2066-\u2069]|(?:https?:|www\.|[\p{L}\d-]+\.(?:com|net|org|io|app|gov|tr)\b|@|[<>{}\x60]|sk-|bearer\s|password|passwort|contraseña|şifrem|密钥|كلمة المرور)/iu
+
+export function pilotQuestionAllowed(text:string) {
+  const clean = text.normalize('NFKC').trim()
+  const topic = localTopic(clean)
+  return clean.length >= 3 && clean.length <= 300 && !hasPrivateData(clean) && !unsafe.test(clean)
+    && !restricted.test(clean) && (!topic || !['emergency','earthquake','lostCard','bookingLink'].includes(topic))
+}
+
+const script:Record<SearchLanguage,RegExp> = {
+  en:/\p{Script=Latin}/u, tr:/\p{Script=Latin}/u, es:/\p{Script=Latin}/u,
+  de:/\p{Script=Latin}/u, fr:/\p{Script=Latin}/u, ru:/\p{Script=Cyrillic}/u,
+  ar:/\p{Script=Arabic}/u, zh:/\p{Script=Han}/u,
+}
+// Reject clear mismatches even if a model echoed the requested language tag.
+// Proper nouns in another script are common. This is not a language detector.
+const markers = {
+  en:'the and with your then before where from check choose you',
+  tr:'bir için veya sonra önce yakın hangi göre aynı gidebilirsin seç',
+  de:'und für die der das eine einen danach mit von sie',
+  fr:'les avec pour une dans vous votre avant puis après choisissez',
+  es:'los las para una después elige puedes mismo con antes busca',
+}
+function matchesLanguage(text:string, language:SearchLanguage) {
+  const letters = text.match(/\p{L}/gu) ?? []
+  if(letters.length<4 || letters.filter(ch=>script[language]?.test(ch)).length*2 < letters.length)return false
+  if(language==='ar'||language==='zh'||language==='ru')return true
+  const words = new Set(text.toLowerCase().match(/\p{L}+/gu) ?? [])
+  const score = (list:string)=>list.split(' ').filter(token=>words.has(token)).length
+  const own = score(markers[language])
+  return !Object.entries(markers).some(([lang,list])=>lang!==language && score(list)>=own+3)
+}
+
+// Only the source-backed guide can give specific operational information.
+const unverified = /(?:\b(?:is open|opens|closes|open every|open daily|rooms available|seats available|has availability|costs?|priced at|charges? a fee|runs every)\b|(?:her gün|saat|sabah|akşam).{0,32}(?:açık|açıl|kapan)|oda var|yer mevcut|fiyatı|tutarı|\b(?:kostet|öffnet|schließt|geöffnet|abre|cierra|cuesta|disponible hoy|ouvre|ferme à|coûte)\b|открыт|закрывается|стоит |يفتح|يغلق|التكلفة|متاح اليوم|开放|开门|关门|票价|有空房|价格为)/iu
+
+export function safePilotText(value:unknown, language:SearchLanguage):value is string {
+  if(typeof value !== 'string'||value.trim().length<12||value.length>580) return false
+  const text = value.normalize('NFKC')
+  return matchesLanguage(text,language) && !unverified.test(text) && pilotQuestionAllowedAnswer(text)
+}
+function pilotQuestionAllowedAnswer(text:string) {
+  if (unsafe.test(text)||restricted.test(text)||hasPrivateData(text))return false
+  if (/[\p{N}\p{Sc}*#|[\]\\]|(?:\b(?:eur|usd|try|tl|liras?|euros?|dollars?|pounds?|midnight|noon)\b|里拉|ريال|ليرة)/iu.test(text))return false
+  const topic = localTopic(text)
+  return topic !== 'emergency' && topic !== 'earthquake'
+}

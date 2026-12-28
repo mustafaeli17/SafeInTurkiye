@@ -1,0 +1,217 @@
+
+.sai {
+  --ink: #0a193b;
+  --blue: #0054d6;
+  --line: #d3e2f5;
+  --soft: #e6f3ff;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.35;
+  letter-spacing: -.016em;
+  scroll-margin-top: 77px; width: min(1240px, calc(100% - 48px));
+  margin: 12px auto 0;
+}
+.sai :where(button,a,label) { font-weight: 650 }
+.sai :is(button,select,a,summary) { cursor: pointer; touch-action: manipulation }
+.sai :is(button,a) { transition: background-color .18s, color .18s, box-shadow .18s, transform .18s }
+.sai :is(a,button,summary):focus-visible { outline: 3px solid #0054ce; outline-offset: 3px }
+.sai button:active { transform: scale(.98) }
+.sai button:disabled { cursor: wait; opacity: .65 }
+.sai svg { flex-shrink: 0 }
+.sai main:focus { outline: none }
+.sai-tools,.sai-tools button,.sai-action,.sai-route span {
+  display: flex; align-items: center; gap: 8px;
+}
+.sai-scene { position: relative; isolation: isolate; min-height: 266px }
+.sai-landscape {
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: 24px;
+  background: #dcefff;
+  mask-image: linear-gradient(black 80%,transparent);
+}
+.sai-landscape img { width: 100%; height: 135%; position: absolute; top: -2%; object-fit: fill }
+.sai-landscape::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 42% 84% at 50% 42%,#fff 14%,#ffffffed 41%,#ffffff89 60%,transparent 84%),
+    linear-gradient(#ffffff55,transparent 58%);
+}
+.sai-regional .sai-landscape img { height: 100%; top: 0; object-fit: cover; object-position: 50% 48% }
+.sai-regional .sai-landscape::after {
+  background: radial-gradient(ellipse 46% 92% at 50% 39%,white 14%,#fffffff2 44%,transparent 90%),linear-gradient(#e9f5ffb5,transparent 65%);
+}
+.sai-greeting {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  pointer-events: none; line-height: 1.15; padding-top: 17px; padding-bottom: 97px;
+}
+.sai-mark { height: 62px; width: 62px; margin-bottom: 5px }
+.sai-greeting h1 { font-size: clamp(32px,3.2vw,40px); letter-spacing: -.03em; word-spacing: .035em; font-weight: 805; text-wrap: balance; width: 70% }
+.sai h1 bdi { color: #0a214a; white-space: nowrap }
+.sai h1 bdi span { color: #0063eb }
+.sai-greeting p { max-width: 54%; margin-top: 6px; letter-spacing: -.015em; line-height: 1.3; text-wrap: balance; font-size: clamp(16px,1.5vw,18px); color: #263d60 }
+.sai-input-zone { position: relative; width: min(73%,805px); margin: -76px auto 0; z-index: 2 }
+.sai-composer {
+  display: flex; flex-direction: column; padding: 0 14px; border-radius: 23px; color: var(--ink); background: #fff;
+  box-shadow: 0 8px 26px #113d711c,0 1px 3px #003d7e1a; border: 1px solid #cadcf2;
+}
+.sai-composer:focus-within { outline: 2px solid #157bfb; outline-offset: 2px }
+.sai-composer input { font: inherit; letter-spacing: inherit; font-size: 20px; width: 100%; min-width: 0; height: 49px; padding: 4px 18px 0; outline: none; background: transparent }
+.sai-composer input::placeholder { color: #546683; opacity: 1 }
+.sai-tools { min-height: 52px; border-block-start: 1px solid var(--line); padding-inline: 9px 7px; gap: 12px }
+.sai-tools button { min-width: 44px; min-height: 44px; justify-content: center }
+.sai-locate { color: #004ecb; margin-inline-end: auto; gap: 12px!important; font-size: 16px; padding-inline: 8px; text-align: start; border-radius: 12px; letter-spacing: -.03em }
+.sai-locate svg { width: 22px }
+.sai-locate:hover,.sai-mic:hover { background: var(--soft) }
+.sai-mic { color: #002d79; position: relative; border-radius: 50% }
+.sai-mic::after { content: ''; position: absolute; inset-inline-end: -4px; height: 30px; border-inline-end: 1px solid var(--line) }
+.sai-mic[aria-pressed=true] { color: #ce092a; background: #ffeef1 }
+.sai-send { border-radius: 50%; color: white; background: linear-gradient(145deg,#0076fa,#004fe0); margin-inline-start: 4px }
+.sai-send:hover { background: #004dca }
+
+.sai-faq { width: 100%; margin: 11px auto 0 }
+.sai-faq h2 { font-size: 23px; font-weight: 780; letter-spacing: -.033em; margin: 0 2px 12px }
+.sai-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 13px }
+.sai-grid button {
+  position: relative; display: flex; align-items: start; flex-direction: column; padding: 9px 18px 14px;
+  border: 1px solid #d5e5f9; background: white; border-radius: 18px; text-align: start;
+  box-shadow: 0 3px 14px #18427708;
+  font-size: clamp(16px,1.42vw,18px); letter-spacing: -.024em; line-height: 1.22; font-weight: 700;
+}
+.sai-grid span { text-wrap: balance; max-width: 11em; margin-block: auto }
+.sai-grid svg { position: absolute; top: 12px; inset-inline-end: 13px; color: #005eff; stroke-width: 2 }
+.sai-art { display: block; background: url('../assets/safe-ai/illustrations.webp') no-repeat 0 0 / 300% 200%;
+  width: 110px; max-width: 77%; aspect-ratio: 4/3; margin: -6px 0 -7px; transition: transform .24s; mix-blend-mode: multiply }
+.sai-visit,.sai-dining,.sai-stay,.sai-urgent { background-image: url('../assets/safe-ai/more.webp'); background-size: 200% 200%; scale: .85 }
+.sai-visit { background-position: 0 0 }
+.sai-dining { background-position: 100% 0 }
+.sai-stay { background-position: 0 100% }
+.sai-urgent { background-position: 100% 100% }
+.sai-taxi { background-position: 0 0 }
+.sai-transit { background-position: 50% 0 }
+.sai-exchange { background-position: 100% 0; scale: .9 }
+.sai-pharmacy { background-position: 0 100%; scale: .9 }
+.sai-grid button:hover { border-color: #84beff; box-shadow: 0 8px 24px #174e891a; transform: translateY(-2px) }
+.sai-grid button:hover i { transform: translateY(-2px) scale(1.04) }
+.sai-foot { text-align: center; color: #455571; font-size: 13px; padding: 12px 14px max(12px,env(safe-area-inset-bottom)) }
+.sai-foot span { display: inline-block; font-size: 13px; margin-inline-start: 3px }
+.sai:dir(rtl) :is(h1,h2,button,p) { letter-spacing: normal }
+.sai:dir(rtl) .sai-grid button svg { transform: scaleX(-1) }
+.sai-notice,.sai-dialog {
+  color: var(--ink); background: white; border-radius: 17px; box-shadow: 0 6px 24px #06377824; border: 1px solid var(--line);
+}
+.sai-notice { position: absolute; inset: auto 0 calc(100% + 10px); margin-inline: auto; width: fit-content; max-width: 100%; padding: 6px 8px 6px 16px; display: flex; align-items: center; gap: 8px; font-size: 15px }
+.sai-notice button { height: 44px; width: 44px; display: grid; place-items: center }
+.sai-dialog { margin: auto; padding: 24px; width: min(410px,90%); font-size: 16px }
+.sai-dialog::backdrop { background: #04152d66; backdrop-filter: blur(3px) }
+.sai-dialog h2 { font-size: 20px; font-weight: 750 }
+.sai-dialog p { margin-block: 12px 20px; line-height: 1.5 }
+.sai-dialog div { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap }
+.sai-dialog button { min-height: 44px; padding: 8px 15px; border-radius: 12px }
+.sai-dialog button:last-child { background: var(--blue); color: white }
+
+
+.sai-active .sai-scene { min-height: 0 }
+.sai-active .sai-greeting { flex-direction: row; justify-content: center; padding: 0 0 12px; gap: 7px }
+.sai-active .sai-mark { width: 38px; height: 38px; margin: 0 }
+.sai-active .sai-greeting h1 { width: auto; font-size: 25px }
+.sai-active .sai-input-zone { margin-top: 0 }
+.sai-active .sai-faq { margin-top: 32px }
+.sai-city { display: flex; align-items: center; gap: 5px; font-size: 14px; color: var(--blue); margin-block-end: 8px }
+.sai-cities { display: flex; flex-wrap: wrap; gap: 7px; padding-block-start: 10px }
+.sai-cities button { padding: 5px 13px; font-size: 15px; background: #f0f7ff; color: #054797; border: 1px solid #d6e9ff; border-radius: 22px; min-height: 44px }
+.sai-cities button:hover { background: #e2f1ff }
+.sai-turn { width: min(100%,805px); margin: 6px auto; padding: 18px; border-radius: 20px; border: 1px solid var(--line); background: white; display: flex; flex-direction: column; gap: 23px; font-size: clamp(17px,1.52vw,20px); font-weight: 500; line-height: 1.35; letter-spacing: -.025em }
+.sai-asked { align-self: flex-end; max-width: min(75%,560px); padding: 12px 17px; border-radius: 16px; background: #dcedff; white-space: pre-wrap }
+.sai-response { display: flex; width: 100%; align-items: start; gap: 12px }
+.sai-avatar { width: 36px; aspect-ratio: 1; border-radius: 50%; background: #e2f1ff; justify-content: center; flex-shrink: 0 }
+.sai-answer { padding-top: 5px; flex: 1; min-width: 0; max-width: 670px }
+.sai-answer .safe-ai-answer { padding: 0; margin: 0 }
+.sai-answer .safe-ai-answer.is-urgent { padding-inline-start: 14px }
+.sai-answer .safe-ai-answer:not(.is-urgent) h3 { display: none }
+.sai-answer .safe-ai-answer p { font: inherit; line-height: 1.45; color: inherit }
+.sai-answer .safe-ai-actions a,.sai-action,.sai-route span { font-size: 16px; min-height: 44px; font-weight: 670; color: var(--blue) }
+.sai-answer a:hover { text-decoration: underline }
+.sai-route { display: block; width: min(100%,410px); margin-block-start: 20px; border-radius: 15px; overflow: hidden; border: 1px solid var(--line); background: white }
+.sai-route div { background: url('../assets/safe-ai/bosporus.webp') 100% 63% / 235% auto; aspect-ratio: 3/1 }
+.sai-route b,.sai-route span { padding-inline: 16px }
+.sai-route b { display: block; margin-top: 10px; font-size: 1.1em; font-weight: 770 }
+.sai-route span { padding-bottom: 5px; gap: 4px }
+.sai-answer .safe-ai-actions .safe-ai-call { color: #a32120 }
+.sai-answer .safe-ai-answer:not(.is-urgent) { background: transparent }
+.sai-answer .safe-ai-answer.is-urgent { padding: 14px }
+.sai-answer > p { line-height: 1.5 }
+.sai-trial, .sai-trial-note { font-size: .92em; line-height: 1.5; color: #355173; margin-block: 10px; overflow-wrap: anywhere }
+.sai-trial button {
+  display: inline-flex; gap: 8px; align-items: center; min-height: 44px; margin-top: 10px;
+  padding: 9px 15px; border-radius: 14px; background: #005ad7; color: white; font-weight: 650;
+  text-align: start; cursor: pointer; max-width: 100%;
+}
+.sai-trial button:hover { background: #0049ae }
+.sai-trial button svg { flex: none }
+.sai-foot strong { color: #0c539f; font-weight: 650 }
+.sai-direct { overflow-wrap: anywhere }
+.sai-direct .sai-trial-note { font-size: 14px; color: #1056a2; font-weight: 650 }
+.sai-answer .sai-direct:not(:first-child) { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line) }
+.sai-turn { animation: sai-in .18s ease-out }
+@keyframes sai-in { from { opacity: .5; transform: translateY(3px) } }
+.sai-tours,.sai-discover { background-image: url('../assets/safe-ai/discover.webp'); background-size: 200% 100% }
+.sai-tours { background-position: left center; scale: .8 }
+.sai-discover { background-position: right center }
+@media (min-width: 761px) and (max-width: 1040px) {
+  .sai-grid { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}
+@media (max-width: 930px) {
+  .sai { width: calc(100% - 32px) }
+
+  .sai-grid button { padding-inline: 12px }
+  .sai-input-zone { width: 85% }
+}
+@media (max-width: 760px) {
+  .sai { width: calc(100% - 24px); margin-top: 8px }
+  .sai-scene { min-height: 223px }
+  .sai-landscape { border-radius: 17px; mask-image: linear-gradient(black 86%,transparent) }
+  .sai-landscape img { top: auto; bottom: -13%; height: 92% }
+  .sai-regional .sai-landscape img { top: auto; bottom: 0; height: 87% }
+  .sai .sai-landscape::after {
+    background: radial-gradient(ellipse 61% 46% at 50% 31%,white 8%,#ffffffd6 45%,transparent 100%),
+    linear-gradient(#d3edff 2%,#e0f3ff 29%,#e3f3ffdb 39%,transparent 62%);
+  }
+  .sai-greeting { padding-top: 8px; padding-bottom: 99px }
+  .sai-mark { width: 47px; height: 47px; margin-bottom: 5px }
+  .sai-greeting h1 { font-size: clamp(22px,6.3vw,30px); width: 98% }
+  .sai-greeting p { max-width: 84%; margin-top: 3px; font-size: 14px; text-shadow: 0 1px 3px white }
+  .sai-input-zone { width: calc(100% - 14px); margin-top: -36px }
+  .sai-composer { padding-inline: 9px; border-radius: 18px; box-shadow: 0 4px 14px #0e44732b }
+  .sai-composer input { height: 48px; font-size: 17px; padding: 0 9px }
+  .sai-tools { min-height: 49px; padding-inline: 0; gap: 4px }
+  .sai-locate { font-size: 14px; gap: 6px!important; flex-shrink: 1; padding-inline: 5px }
+  .sai-locate svg,.sai-tools svg { width: 20px }
+  .sai-mic::after { inset-inline-end: -1px }
+
+  .sai-faq { margin-top: 4px }
+  .sai-faq h2 { font-size: 20px; margin: 0 1px 8px }
+  .sai-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+  .sai-grid button { font-size: 15px; padding: 7px 12px 12px; border-radius: 14px }
+  .sai-grid svg { width: 16px; top: 7px; inset-inline-end: 8px }
+  .sai-art { width: min(85px,77%); margin: -4px 0 -3px }
+  .sai-foot { padding: 9px 6px; font-size: 12px }
+  .sai-foot span { font-size: inherit; margin-inline-start: 0 }
+  .sai-avatar { width: 30px }
+  .sai-turn { padding: 13px; font-size: 16px; line-height: 1.4; letter-spacing: -.01em; gap: 16px }
+  .sai-response { gap: 8px }
+}
+@media (max-width: 374px) {
+  .sai-grid button { font-size: 15px; padding-inline: 9px }
+  .sai-grid svg { top: 5px; inset-inline-end: 6px }
+}
+@media (max-width: 349px) {
+  .sai-grid button { font-size: 14px }
+}
+.sai[data-compact] .sai-scene { display: none }
+.sai[data-compact] .sai-input-zone { margin: 0 auto; padding-block: 4px max(5px,env(safe-area-inset-bottom)) }
+.sai[data-compact] .sai-foot span { display: none }
+.sai-active .sai-input-zone { scroll-margin-block: 72px 10px }
+@media (prefers-reduced-motion: reduce) {
+  .sai :is(a,button,i) { transition: none }
+  .sai :is(button,button:hover i,button:active) { transform: none }
+  .sai-turn { animation: none }
+}

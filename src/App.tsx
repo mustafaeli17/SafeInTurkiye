@@ -52,6 +52,8 @@ import citiesZh from './data/citiesZh.json';
 import cityGuides from './data/cityGuides.json';
 import gaziantepCopy from './data/gaziantepCopy.json';
 import { useSupabaseAuth } from './hooks/useSupabaseAuth';
+import { useSafeAiPilotAccess, usePilotHomeQuestion } from './hooks/useSafeAiPilotAccess';
+import { pilotBuild } from './services/safeAiPilot';
 import { navigateTo,updateLocationQuery,useBrowserLocation } from './lib/browserNavigation';
 import { cityDisplayName,cityLocale } from './lib/cityLocale';
 import { findCityGuide,openCityGuide } from './lib/cityNavigation';
@@ -60,18 +62,20 @@ import { destinationRegion,destinationSlug,discoveryCity } from './lib/discovery
 import { saveLanguagePreference } from './lib/languagePreference';
 import { cityPath,publicCities } from './lib/publicRoutes';
 import { regionalDescription } from './lib/regionalDescription';
-import { sectionFromPath,sectionPath,transferIntent,type Section } from './lib/sectionNavigation';
+import { pilotGuidePath,sectionFromPath,sectionPath,transferIntent,type Section } from './lib/sectionNavigation';
 import {changedTaxiVenue,readVenueDestination} from './lib/venueDestination';
 import {mentionedSearchCity} from './services/searchCities';
 import {homeSearchDestination,wantsNearby} from './services/homeSearch';
 import {cityHighlightHref,highlightDescription} from './lib/cityHighlights';
 import { siteInformation } from './lib/siteInformation';
 import { supabaseConfigured } from './lib/supabaseConfig';
-import { taxiBudgetRange } from './lib/taxiBudget';
+import { loadTaxiTrip, type TaxiQuote } from './services/taxiTrip';
+import { taxiExamples } from './services/safeTaxiPlaces';
+import { FareAssumptions, MeterInfo, TaxiConversion } from './components/TaxiQuote';
+import { fareText, intercityText, routeSpan } from './lib/taxiQuoteFormat';
 import { setTransitHandoff } from './lib/transitHandoff';
 import { addressSearchText } from './lib/addressSearchCopy';
 import { trackProduct } from './lib/productMetrics';
-import { routeFareRange } from './lib/taxiCalculation';
 import { taxiCityFromAddress,taxiReferenceCity,taxiUnavailableText } from './lib/taxiCity';
 import { taxiCompareTransit,taxiMinimumCopy,taxiBudgetCopy,taxiDetailsCopy,taxiEstimateCopy,taxiIntroCopy } from './lib/taxiCopy';
 import { taxiErrorText,type TaxiErrorKey } from './lib/taxiErrors';
@@ -87,6 +91,14 @@ const EmergencyCardLink = lazy(()=>import('./components/SafetyTips').then(module
 const TransitPlanner = lazy(()=>import('./components/TransitPlanner'));
 const ViatorTours = lazy(()=>import('./components/ViatorTours'));
 const TravelFaq = lazy(()=>import('./components/TravelFaq'));
+const localGuide = import.meta.env.DEV && import.meta.env.MODE === 'safe-ai';
+// Keep this condition next to the dynamic import. Resolving an imported flag
+// after chunk discovery can leave the private page in ordinary build output.
+const SafeAiScreen = (import.meta.env.DEV && import.meta.env.MODE === 'safe-ai') ||
+  (import.meta.env.VITE_SAFE_AI_PILOT === 'true' && import.meta.env.MODE !== 'safe-ai')
+  ? lazy(() => import('./components/SafeAiPage')) : null;
+const guideMark = localGuide || pilotBuild
+  ? new URL('./assets/safe-ai/Safe-AI-Marti.svg', import.meta.url).href : '';
 const TransportCardGuide = lazy(()=>import('./components/TravelFaq').then(module=>({default:module.TransportCardGuide})));
 const ContentAdmin = lazy(()=>import('./components/ContentAdmin'));
 
@@ -105,16 +117,6 @@ interface RouteGeometryPoint {
   lng: number;
 }
 
-interface TaxiTariff {
-  city: string;
-  openingFare: number;
-  pricePerKm: number;
-  minimumFare: number;
-  waitingFarePerHour: number;
-  source: string;
-  lastUpdated: string;
-  sourceUrl?: string;
-}
 
 
 // Tam Çalışan Çeviri Sözlüğü
@@ -299,12 +301,14 @@ const footerCopy: Record<SupportedLang, { signIn: string; source: string; privac
 // ============================================================================
 export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   const {session,isStaff,role,signIn,signOut,loading:authLoading,accessError,retry:retryAccess} = useSupabaseAuth();
+  const pilotAccess = useSafeAiPilotAccess(accessError ? undefined : session?.user.id, authLoading);
+  const SafeAiPage = localGuide || pilotAccess ? SafeAiScreen : null;
   const mockDataEnabled = import.meta.env.VITE_ENABLE_MOCK_DATA === 'true';
   const browserLocation=useBrowserLocation();
   const [rawBrowserPath,browserQuery='']=browserLocation.split('?');
   const {path:browserPath,lang:urlLanguage}=parseLocalePath(rawBrowserPath);
   const [adminOpen,setAdminOpen]=useState(()=>typeof window!=='undefined'&&window.location.hash.split('?')[0]==='#admin');
-  const activeTab:'home'|'city'|Section|'admin'=adminOpen?'admin':browserPath.startsWith('/cities/')?'city':sectionFromPath(browserPath)??'home';
+  const activeTab:'home'|'city'|Section|'admin'=adminOpen?'admin':browserPath.startsWith('/cities/')?'city':sectionFromPath(browserPath,pilotBuild)??'home';
   const regionSlug=destinationRegion(new URLSearchParams(browserQuery).get('city')??'');
   const queryCity=publicCities.find(c=>c.slug===regionSlug);
   const cityRoute=browserPath.replace(/\/$/,'');
@@ -312,15 +316,33 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   const setActiveTab = (tab:typeof activeTab) => {
     setAdminOpen(tab==='admin');
     if(tab==='admin'){if(window.location.hash!=='#admin')window.location.assign('#admin');return;}
-    const path=tab==='city'?cityPath(selectedCityName):sectionPath(tab);
+    const path=tab==='city'?cityPath(selectedCityName):sectionPath(tab,!!pilotAccess);
     const city=destinationSlug(discoveryCity(browserQuery,selectedCityName));
-    const target=tab!=='home'&&tab!=='city'&&city?path+'?city='+city:path;
+    const carryCity=!(SafeAiPage && tab==='assistant' && activeTab!=='city' && !queryCity)
+    const target=carryCity&&tab!=='home'&&tab!=='city'&&city?path+'?city='+city:path;
     navigateTo(target);
   };
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [activeTab]);
   const lang=(initialLanguage??urlLanguage) as SupportedLang;
   const setLang=(next:SupportedLang)=>navigateTo(window.location.pathname+window.location.search+window.location.hash,{language:next,scroll:false,state:window.history.state??{}});
-  const searchQuery=new URLSearchParams(browserQuery).get('q')??'';
+  const pilotUrl = pilotBuild && browserPath.replace(/\/$/,'') === '/safe-ai';
+  const privateGuide = pilotBuild && activeTab === 'assistant' && (pilotUrl || pilotAccess !== false);
+  const [homeQuestion, setHomeQuestion] = usePilotHomeQuestion(pilotAccess, activeTab === 'assistant');
+  const searchQuery=privateGuide ? homeQuestion : new URLSearchParams(browserQuery).get('q')??'';
+  useEffect(() => {
+    if (!pilotBuild || activeTab !== 'assistant') return;
+    const target = pilotGuidePath(browserPath, pilotAccess, queryCity?.slug);
+    if (target) navigateTo(target, {replace:true, scroll:false});
+  }, [activeTab, browserPath, browserQuery, pilotAccess, queryCity?.slug]);
+  useEffect(() => {
+    if (!pilotUrl) return;
+    const marker = document.getElementById('pilot-robots') ?? document.createElement('meta');
+    marker.id = 'pilot-robots';
+    marker.setAttribute('name', 'robots');
+    marker.setAttribute('content', 'noindex');
+    if (!marker.isConnected) document.head.appendChild(marker);
+    return () => marker.remove();
+  }, [pilotUrl]);
   const [moreDropdownOpen, setMoreDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
@@ -361,7 +383,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   }, [mobileMenuOpen]);
 
   // Dil Metinleri Helper Fonksiyonu
-  const tr = useCallback((k: string) => k === 'assistant' ? ({ es:'Preguntas frecuentes',en: 'Travel FAQ', tr: 'Sık Sorulan Sorular', de: 'Reisefragen', fr: 'Questions fréquentes', ar: 'الأسئلة الشائعة', zh: '常见问题', ru: 'Частые вопросы' }[lang]) : dict[lang]?.[k] || dict.en[k] || k, [lang]);
+  const tr = useCallback((k: string) => k === 'assistant' ? (SafeAiPage ? 'Safe AI' : { es:'Preguntas frecuentes',en: 'Travel FAQ', tr: 'Sık Sorulan Sorular', de: 'Reisefragen', fr: 'Questions fréquentes', ar: 'الأسئلة الشائعة', zh: '常见问题', ru: 'Частые вопросы' }[lang]) : dict[lang]?.[k] || dict.en[k] || k, [lang,SafeAiPage]);
   const page = useCallback((key: string) => pageCopy[lang]?.[key] ?? pageCopy.en[key] ?? key, [lang]);
 
   useEffect(() => {
@@ -369,10 +391,12 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
     document.documentElement.lang = lang;
     saveLanguagePreference(lang);
     if(activeTab==='admin')return;
+    // Keep the public guide canonical, alternates and schema even in the restricted build.
     const path=activeTab==='city'?cityPath(selectedCityName):sectionPath(activeTab);
     const meta=searchPage(path,lang);
-    updateSearchHead(path,lang,meta.title,meta.description,searchPageSchema(path,lang));
-  }, [lang,activeTab,selectedCityName]);
+    const title = pilotAccess && activeTab === 'assistant' ? 'Safe AI · ' + meta.title : meta.title;
+    updateSearchHead(path,lang,title,meta.description,searchPageSchema(path,lang));
+  }, [lang,activeTab,selectedCityName,pilotAccess]);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
@@ -413,6 +437,13 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   const handleGlobalSearch = (input = searchQuery) => {
     const query = input.trim().slice(0,160);
     if (!query) return;
+    const destination=homeSearchDestination(query);
+    if(pilotAccess && destination.section==='assistant'){
+      const city=mentionedSearchCity(query);
+      setHomeQuestion(query);
+      navigateTo(sectionPath('assistant',true)+(city?'?city='+city:''));
+      return;
+    }
     if(activeTab==='home')navigateTo('/?'+new URLSearchParams({q:query}),{replace:true,scroll:false});
     const newCity=findCityGuide(query);
     if(newCity){openCityGuide(newCity.slug,lang);return;}
@@ -422,7 +453,6 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
     setActivityCategory('All');
     const cityMatch = Object.keys(citiesDetailedData).find(city => city.toLocaleLowerCase('tr-TR') === low || city.toLowerCase().replace(/i̇/g, 'i') === query.toLowerCase());
     if (cityMatch) { navigateTo(cityPath(cityMatch)); return; }
-    const destination=homeSearchDestination(query);
     navigateSearch(destination.section,'category' in destination ? destination.category : undefined);
   };
 
@@ -431,7 +461,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   const [taxiOriginText, setTaxiOriginText] = useState('');
   const [taxiDestText, setTaxiDestText] = useState('');
   const [taxiOriginCoords, setTaxiOriginCoords] = useState<(Coordinates & {mapQuery?:string;provider?:'google';district?:string}) | null>(null);
-  const [taxiDestCoords, setTaxiDestCoords] = useState<(Coordinates & {mapQuery?:string;provider?:'google'}) | null>(null);
+  const [taxiDestCoords, setTaxiDestCoords] = useState<(Coordinates & {mapQuery?:string;provider?:'google';city?:string}) | null>(null);
   const taxiClass = 'Yellow';
 
   const [isTaxiLocating, setIsTaxiLocating] = useState(false);
@@ -451,33 +481,26 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
     setTaxiRouteError(error);
     requestAnimationFrame(()=>document.getElementById('taxi-'+field)?.focus());
   }
-  const [taxiTariffs, setTaxiTariffs] = useState<Record<string, TaxiTariff>>({});
   const referenceTaxiCity = taxiReferenceCity(detectedTaxiCity);
-
-  useEffect(() => {
-    setTaxiTariffs({});
-    if (!supabaseConfigured || !referenceTaxiCity) return;
-    let cancelled = false;
-    void import('./repositories/tariffRepository').then(({getCurrentTaxiTariffs})=>getCurrentTaxiTariffs(referenceTaxiCity)).then((tariffs) => {
-      if (cancelled) return;
-      const next: Record<string, TaxiTariff> = {};
-      for (const tariff of tariffs) next[tariff.vehicleClass] = { city: tariff.city, openingFare: tariff.openingFare, pricePerKm: tariff.perKm, minimumFare: tariff.minimumFare, waitingFarePerHour: tariff.waitingFare, source: tariff.sourceName + ' · ' + tariff.effectiveFrom, lastUpdated: tariff.lastVerified, sourceUrl:tariff.sourceUrl };
-      setTaxiTariffs(next);
-    }).catch(() => { if (!cancelled) setTaxiTariffs({}); });
-    return () => { cancelled = true; };
-  }, [referenceTaxiCity]);
+  const destinationCity = taxiDestCoords?.city ?? (queryCity?.slug==='cappadocia'?'Nevşehir':queryCity?.name ?? '');
+  const differentProvinces = !!destinationCity && !!referenceTaxiCity && destinationCity!==referenceTaxiCity;
+  const taxiAbort=useRef<AbortController|null>(null);
+  useEffect(()=>()=>taxiAbort.current?.abort(),[]);
 
   const [taxiRouteResult, setTaxiRouteResult] = useState<{
+    distances: number[];
+    durations: number[];
     distanceKm: number;
     durationMinutes: number;
     geometry: RouteGeometryPoint[];
     source: string;
   } | null>(null);
 
-  const [fareCalculation, setFareCalculation] = useState<{ amount: number; upper:number; hasRange:boolean; source: string; sourceUrls?:string[]; verified?:boolean; minimumFare?:number } | null>(null);
+  const [fareCalculation, setFareCalculation] = useState<TaxiQuote | null>(null);
   const taxiRequest = useRef(0);
   useEffect(() => {
     taxiRequest.current++;
+    taxiAbort.current?.abort();
     setFareCalculation(null);
     setTaxiRouteResult(null);
     setIsTaxiRouting(false);
@@ -561,66 +584,23 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
     trackProduct('taxi_search',lang);
 
     try {
-      const url = `https://router.project-osrm.org/route/v1/driving/${taxiOriginCoords.lng},${taxiOriginCoords.lat};${taxiDestCoords.lng},${taxiDestCoords.lat}?overview=full&geometries=geojson&alternatives=true`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
-      if (request !== taxiRequest.current) return;
-      if (!res.ok) {
-        setIsTaxiRouting(false);
-        trackProduct('taxi_error',lang);
-        setTaxiRouteError('routeFailed');
-        return;
-      }
-
-      const data = await res.json();
+      taxiAbort.current?.abort();
+      const controller=new AbortController();
+      taxiAbort.current=controller;
+      const {road,quote}=await loadTaxiTrip(
+        {...taxiOriginCoords,city:referenceTaxiCity},
+        {...taxiDestCoords,city:destinationCity},taxiClass.toUpperCase(),controller.signal);
+      if (request !== taxiRequest.current || controller.signal.aborted) return;
+      setIsTaxiRouting(false);
+      setTaxiRouteResult(road);
+      setFareCalculation(quote);
+      if(!quote) setTaxiRouteError('unavailable');
+      trackProduct(quote?'taxi_estimate':'taxi_no_fare',lang);
+    } catch (error) {
       if (request !== taxiRequest.current) return;
       setIsTaxiRouting(false);
-      if (!data.routes || data.routes.length === 0) {
-        trackProduct('taxi_error',lang);
-        setTaxiRouteError('noRoute');
-        return;
-      }
-
-      const primary = data.routes[0];
-      if (!Number.isFinite(primary.distance) || primary.distance <= 0 || !Number.isFinite(primary.duration) || primary.duration < 0) throw new Error('INVALID_ROUTE');
-      const distanceKm = primary.distance / 1000;
-      const durationMinutes = Math.max(1, Math.round(primary.duration / 60));
-
-      const geometry: RouteGeometryPoint[] = primary.geometry.coordinates.map((coord: [number, number]) => ({
-        lat: coord[1],
-        lng: coord[0]
-      }));
-
-      setTaxiRouteResult({
-        distanceKm,
-        durationMinutes,
-        geometry,
-        source: 'OpenStreetMap / OSRM Driving Engine'
-      });
-
-      const selectedTariff = taxiTariffs[taxiClass.toUpperCase()];
-      const tariff = selectedTariff?.city === referenceTaxiCity ? selectedTariff : undefined;
-      if (!tariff) {
-        const budget=taxiBudgetRange(referenceTaxiCity,[distanceKm],taxiClass.toUpperCase(),Date.now(),taxiOriginCoords.district);
-        if(budget){
-          setFareCalculation(budget);
-          trackProduct('taxi_estimate',lang);
-          return;
-        }
-        setFareCalculation(null);
-        setTaxiRouteError('unavailable');
-        trackProduct('taxi_no_fare',lang);
-        return;
-      }
-      setFareCalculation({
-        ...routeFareRange([distanceKm], tariff.openingFare, tariff.pricePerKm, tariff.minimumFare),
-        source: tariff.city+' · '+taxiClass+' · '+tariff.source+' · '+tariff.lastUpdated,
-        sourceUrls:tariff.sourceUrl?[tariff.sourceUrl]:undefined, verified:true, minimumFare:tariff.minimumFare,
-      });
-      trackProduct('taxi_estimate',lang);
-    } catch {
-      if (request !== taxiRequest.current) return;
-      setIsTaxiRouting(false);
-      setTaxiRouteError('network');
+      const reason=error instanceof Error?error.message:'';
+      setTaxiRouteError(reason==='NO_ROUTE'?'noRoute':reason==='ROUTE_FAILED'?'routeFailed':'network');
       trackProduct('taxi_error',lang);
     }
   };
@@ -685,11 +665,13 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
 
               <button
                 onClick={() => setActiveTab('assistant')}
+                aria-current={activeTab === 'assistant' ? 'page' : undefined}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl transition-all cursor-pointer font-extrabold ${
-                  activeTab === 'assistant' ? 'bg-[#087FFF] text-white shadow-sm shadow-sky-500/20' : 'bg-sky-50 text-[#087FFF] hover:bg-sky-100'
+                  SafeAiPage ? 'whitespace-nowrap text-slate-900 hover:bg-sky-50 aria-[current=page]:bg-sky-100' :
+                    activeTab === 'assistant' ? 'bg-[#087FFF] text-white shadow-sm shadow-sky-500/20' : 'bg-sky-50 text-[#087FFF] hover:bg-sky-100'
                 }`}
               >
-                <Bot className="w-4 h-4" /> {tr('assistant')}
+                {SafeAiPage ? <><img src={guideMark} alt="" width="22" height="22"/><bdi>Safe <span className="text-blue-700">AI</span></bdi></> : <><Bot className="w-4 h-4" /> {tr('assistant')}</>}
               </button>
 
               <button
@@ -776,11 +758,13 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
               <button ref={mobileMenuButton} type="button" aria-label={navigationUi[lang][mobileMenuOpen?1:0]} aria-expanded={mobileMenuOpen} aria-controls={mobileMenuOpen ? 'mobile-navigation' : undefined} onClick={() => setMobileMenuOpen(value => !value)} className="xl:hidden w-11 h-11 rounded-xl bg-sky-50 text-[#087FFF] flex items-center justify-center">
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
+              <div className={SafeAiPage ? 'relative' : 'contents'}>
+              {SafeAiPage && <span aria-hidden="true" className="sm:hidden absolute inset-0 flex gap-1 items-center justify-center pointer-events-none text-xs font-bold text-slate-800">{lang.toUpperCase()}<ChevronDown size={14}/></span>}
               <select
                 value={lang}
                 onChange={(e) => setLang(e.target.value as SupportedLang)}
                 aria-label={headerLabels[lang][0]}
-                className="h-11 w-[72px] px-1 sm:w-auto sm:px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] sm:text-[12px] font-bold text-slate-700 cursor-pointer hover:bg-sky-50"
+                className={`h-11 ${SafeAiPage ? 'w-[56px] max-sm:appearance-none max-sm:text-transparent [&>option]:text-slate-700' : 'w-[72px]'} px-1 sm:w-auto sm:px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] sm:text-[12px] font-bold text-slate-700 cursor-pointer hover:bg-sky-50`}
               >
                 <option value="en">English (EN)</option>
                 <option value="tr">Türkçe (TR)</option>
@@ -791,6 +775,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
                 <option value="zh">中文 (简体)</option>
                 <option value="es">Español (ES)</option>
               </select>
+              </div>
 
               <a
                 href="tel:112"
@@ -806,13 +791,15 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
           {mobileMenuOpen && <nav ref={mobileMenuPanel} id="mobile-navigation" aria-label={navigationUi[lang][0]} className="xl:hidden absolute inset-x-0 top-full max-h-[calc(100dvh-65px)] overflow-y-auto overscroll-contain border-t border-sky-100 bg-white px-4 py-3 shadow-md grid grid-cols-2 gap-2 text-[12px] font-bold">
             {([
               ['assistant', tr('assistant')], ['taxi', tr('taxi')], ['transit', tr('transit')], ['currency', tr('currency')], ['city', tr('cityWeather')], ['nearme', tr('nearMe')], ['stay', tr('hotels')], ['food', tr('dining')], ['experiences', tr('activities')], ['tours',toursLabel(lang)], ['safety', page('safety')],
-            ] as const).map(([tab, label]) => <button key={tab} type="button" onClick={() => { setActiveTab(tab); setMobileMenuOpen(false); }} className={`min-h-11 rounded-xl px-3 py-2 text-start ${activeTab === tab ? 'bg-sky-50 text-[#087FFF]' : 'bg-slate-50 text-slate-700'}`}>{label}</button>)}
+            ] as const).map(([tab, label]) => <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined} onClick={() => { setActiveTab(tab); setMobileMenuOpen(false); }} className={`min-h-11 rounded-xl px-3 py-2 text-start ${activeTab === tab ? 'bg-sky-50 text-[#087FFF]' : 'bg-slate-50 text-slate-700'}`}>
+              {tab === 'assistant' && SafeAiPage ? <><img src={guideMark} className="inline-block me-1.5" alt="" width="21" height="21"/><bdi className="text-slate-900">Safe <span className="text-blue-700">AI</span></bdi></> : label}
+            </button>)}
             {isStaff && <button type="button" onClick={() => { setActiveTab('admin'); setMobileMenuOpen(false); }} className="min-h-11 rounded-xl px-3 py-2 text-start bg-slate-900 text-white">CMS Studio</button>}
           </nav>}
         </header>
         <div id="page-content" tabIndex={-1}>
         {activeTab!=='home' && activeTab!=='taxi' && <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-3"><HomeButton lang={lang} currentPage={({assistant:tr('assistant'),transit:tr('transit'),currency:tr('currency'),city:cityDisplayName(selectedCityName,lang),nearme:tr('nearMe'),stay:page('hotelsTitle'),food:page('diningTitle'),experiences:page('activitiesTitle'),tours:toursLabel(lang),safety:page('safety'),admin:'CMS Studio'} as Record<string,string>)[activeTab]} onClick={()=>{setActiveTab('home');setMobileMenuOpen(false);window.scrollTo(0,0);}}/></div>}
-        {activeTab!=='home'&&activeTab!=='tours'&&searchQuery&&!(new URLSearchParams(browserQuery).has('place')&&['stay','food','experiences','nearme','currency'].includes(activeTab))&&<SearchContext query={searchQuery} city={new URLSearchParams(browserQuery).get('city')??undefined} transfer={new URLSearchParams(browserQuery).get('intent')==='transfer'} resultsSearch={new URLSearchParams(browserQuery).get('lookup')==='1'} lang={lang}/>}
+        {!(SafeAiPage&&activeTab==='assistant')&&activeTab!=='home'&&activeTab!=='tours'&&searchQuery&&!(new URLSearchParams(browserQuery).has('place')&&['stay','food','experiences','nearme','currency'].includes(activeTab))&&<SearchContext query={searchQuery} city={new URLSearchParams(browserQuery).get('city')??undefined} transfer={new URLSearchParams(browserQuery).get('intent')==='transfer'} resultsSearch={new URLSearchParams(browserQuery).get('lookup')==='1'} lang={lang}/>}
 
         {/* ====================================================================
             PAGE 1: EXPLORE
@@ -820,6 +807,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
         {activeTab==='city'&&<SponsoredBusinesses context="city" city={selectedCityName} lang={lang}/>}
         {activeTab === 'home' && <TravelHome
           lang={lang}
+          assistantMark={SafeAiPage ? guideMark : ''}
           initialQuery={searchQuery}
           chooseSearch={new URLSearchParams(browserQuery).get('choose')==='1'}
           cities={publicCities.map(city=>({key:city.name,name:city.name}))}
@@ -832,7 +820,9 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
         {/* ====================================================================
             PAGE 2: AI TRAVEL ASSISTANT
         ==================================================================== */}
-        {activeTab === 'assistant' && <Suspense fallback={<PageLoading lang={lang}/>}><TravelFaq lang={lang} initialQuery={searchQuery} /></Suspense>}
+        {activeTab === 'assistant' && <Suspense fallback={<PageLoading lang={lang}/>}>
+          {SafeAiPage ? <SafeAiPage key={searchQuery} lang={lang} initialQuery={searchQuery} city={queryCity?.slug}/> : privateGuide && pilotAccess === null ? <PageLoading lang={lang}/> : <TravelFaq lang={lang} initialQuery={searchQuery} />}
+        </Suspense>}
 
         {/* ====================================================================
             PAGE 3: TAKİ HESAPLAYICI
@@ -858,13 +848,13 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
                       {page('locate')}
                     </button>
                   </div>
-                  <TransitAddressInput id="taxi-origin" label={page('origin')} value={taxiOriginText} selected={!!taxiOriginCoords} locale={lang} placeholder={page('origin')}
+                  <TransitAddressInput id="taxi-origin" label={page('origin')} value={taxiOriginText} selected={!!taxiOriginCoords} googleProvided={taxiOriginCoords?.provider==='google'} locale={lang} placeholder={page('origin')}
                     error={taxiErrorField==='origin' && taxiRouteError && taxiRouteError!=='unavailable' ? taxiErrorText(lang,taxiRouteError) : undefined}
                     onSelectionPending={pending=>trackTaxiSelection('origin',pending)}
                     onChange={value=>{setTaxiRouteError(null);trackTaxiSelection('origin');taxiOriginLookupId.current++;setIsTaxiLocating(false);setTaxiOriginText(value);setTaxiOriginCoords(null);setDetectedTaxiCity('')}}
                     onSelect={place=>{taxiOriginLookupId.current++;setIsTaxiLocating(false);setTaxiOriginText(place.label);setTaxiOriginCoords(place);setDetectedTaxiCity(place.city)}} />
                 </div>
-                <TransitAddressInput id="taxi-destination" label={page('destination')} value={taxiDestText} selected={!!taxiDestCoords} locale={lang} placeholder={page('destination')}
+                <TransitAddressInput id="taxi-destination" label={page('destination')} value={taxiDestText} selected={!!taxiDestCoords} googleProvided={taxiDestCoords?.provider==='google'} locale={lang} placeholder={page('destination')}
                   error={taxiErrorField==='destination' ? taxiErrorText(lang,'missingPlaces') : undefined}
                   onSelectionPending={pending=>trackTaxiSelection('destination',pending)}
                   onChange={value=>{setTaxiRouteError(null);trackTaxiSelection('destination');setTaxiDestText(value);setTaxiDestCoords(null)}} onSelect={place=>{setTaxiDestText(place.label);setTaxiDestCoords(place)}} />
@@ -883,26 +873,36 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
 
               </div>
 
+              <div className="flex flex-wrap gap-2 px-1 text-xs">
+                {taxiExamples.map(({origin,destination},index)=><button type="button" key={origin.name} disabled={isTaxiRouting || resolvingTaxiAddress}
+                  className="min-h-10 rounded-full border border-blue-100 bg-white px-3 text-blue-700 hover:bg-sky-50"
+                  onClick={()=>{
+                    taxiOriginLookupId.current++;setIsTaxiLocating(false);
+                    setTaxiOriginText(origin.name);setTaxiOriginCoords(origin);setDetectedTaxiCity(origin.city);
+                    setTaxiDestText(destination.name);setTaxiDestCoords(destination);
+                  }}>{index===0?'IST':'ADB'} → {destination.name}</button>)}
+              </div>
               <section className="taxi-result-panel" aria-live="polite">
-                {taxiRouteError && !taxiErrorField && <p role={taxiRouteError === 'unavailable' ? 'status' : 'alert'} className="text-sm text-slate-700 bg-sky-50 rounded-xl p-3">{taxiRouteError === 'unavailable' ? taxiUnavailableText(lang) : taxiErrorText(lang, taxiRouteError)}</p>}
+                {taxiRouteError && !taxiErrorField && <p role={taxiRouteError === 'unavailable' ? 'status' : 'alert'} className="text-sm text-slate-700 bg-sky-50 rounded-xl p-3">{taxiRouteError === 'unavailable' ? (differentProvinces?intercityText(lang):taxiUnavailableText(lang)) : taxiErrorText(lang, taxiRouteError)}</p>}
                 {taxiRouteResult && !fareCalculation && <div className="grid grid-cols-2 gap-2 rounded-xl bg-sky-50 p-3 text-sm" aria-live="polite"><p>{page('distance')}<br /><strong>{taxiRouteResult.distanceKm.toLocaleString(lang,{maximumFractionDigits:1})} km</strong></p><p>{page('duration')}<br /><strong>~{taxiRouteResult.durationMinutes} min</strong></p></div>}
                 {taxiRouteResult && fareCalculation && (
                   <div className="pt-3 border-t border-slate-100 space-y-3">
                     <div className="p-4 bg-sky-50 rounded-2xl border border-sky-100 space-y-2">
                       <div className="reference-estimate-title"><span>{taxiEstimateCopy[lang][0]}</span><img className="taxi-estimate-car" src="/photos/taxi-hero-cutout.webp" alt="" width="900" height="600" aria-hidden="true"/></div>
                       <span className="text-3xl font-black text-slate-900">
-                        {taxiDetailsCopy[lang][1]} ₺{(fareCalculation.hasRange?Math.floor(fareCalculation.amount):Math.round(fareCalculation.amount)).toLocaleString(lang)}{fareCalculation.hasRange?` – ₺${Math.ceil(fareCalculation.upper).toLocaleString(lang)}`:''}
+                        {taxiDetailsCopy[lang][1]} <bdi dir="ltr">{fareText(fareCalculation,lang)}</bdi>
                       </span>
-                      <span className="text-[11px] text-slate-500 block">{taxiEstimateCopy[lang][1]}</span>
+                      <FareAssumptions quote={fareCalculation} lang={lang}/>
+                      <TaxiConversion quote={fareCalculation} lang={lang}/>
                       {fareCalculation.minimumFare!==undefined&&<p className="taxi-minimum-note"><span>{taxiMinimumCopy[lang][0]} <strong>{new Intl.NumberFormat(lang,{style:'currency',currency:'TRY',maximumFractionDigits:2}).format(fareCalculation.minimumFare)}</strong></span><small>{taxiMinimumCopy[lang][1]}</small></p>}
                       <div className="grid grid-cols-2 gap-2 pt-2 border-t border-sky-200/60 text-[12px]">
                         <div>
                           <span className="text-slate-400 block text-[10px]">{page('distance')}</span>
-                          <span className="font-bold text-slate-800">{taxiRouteResult.distanceKm.toLocaleString(lang,{maximumFractionDigits:1})} km</span>
+                          <bdi dir="ltr" className="font-bold text-slate-800">{routeSpan(taxiRouteResult.distances,lang)} km</bdi>
                         </div>
                         <div>
                           <span className="text-slate-400 block text-[10px]">{page('duration')}</span>
-                          <span className="font-bold text-slate-800">~{taxiRouteResult.durationMinutes} min</span>
+                          <bdi dir="ltr" className="font-bold text-slate-800">~{routeSpan(taxiRouteResult.durations,lang)} {lang==='tr'?'dk':'min'}</bdi>
                         </div>
                       </div>
                     </div>
@@ -914,7 +914,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
                   navigateTo(sectionPath('transit')+(originCity?'?city='+originCity.slug:''));
                 }}><BusFront size={18} aria-hidden="true"/>{fareCalculation?taxiCompareTransit[lang]:tr('transit')} <ArrowRight size={16} aria-hidden="true"/></button>}
                 {taxiRouteResult && <details className="text-sm leading-relaxed text-slate-600"><summary className="min-h-11 cursor-pointer">{taxiDetailsCopy[lang][0]}</summary>
-                  {fareCalculation && <><p>{fareCalculation.source}</p>{fareCalculation.sourceUrls?.map(url=><a key={url} className="block underline py-1" href={url} target="_blank" rel="noopener noreferrer">{new URL(url).hostname} ↗</a>)}<p>{fareCalculation.verified?taxiDetailsCopy[lang][2]:taxiBudgetCopy[lang]}</p></>}
+                  {fareCalculation && <><p>{fareCalculation.source}</p><MeterInfo lang={lang} quote={fareCalculation}/>{fareCalculation.sourceUrls?.map(url=><a key={url} className="block underline py-1" href={url} target="_blank" rel="noopener noreferrer">{new URL(url).hostname} ↗</a>)}<p>{fareCalculation.verified?taxiDetailsCopy[lang][2]:taxiBudgetCopy[lang]}</p></>}
                   <p>{taxiMapKey(window.location.hostname,import.meta.env.VITE_GOOGLE_MAPS_BROWSER_KEY,import.meta.env.VITE_GOOGLE_MAPS_PREVIEW_BROWSER_KEY)?taxiRouteNotice[lang]:taxiCalculationMapNotice[lang]}</p>
                 </details>}
               </section>

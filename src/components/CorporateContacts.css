@@ -1,0 +1,44 @@
+.corporate-contacts {
+  container-type: inline-size;
+  min-width: 0;
+  color: #0b2545;
+}
+.corporate-contacts li + li { border-top: 1px solid #e0ebf4; }
+.corporate-contacts a {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: .45rem .8rem;
+  align-items: start;
+  padding-block: 1rem;
+  border-radius: .75rem;
+  overflow-wrap: anywhere;
+}
+.corporate-contacts a:focus-visible { outline: 3px solid #086bcc; outline-offset: 3px; }
+.corporate-contact-icon {
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  border-radius: .75rem;
+  background: #eaf4fe;
+  color: #086bcc;
+}
+.corporate-contact-role { font-size: .85rem; line-height: 1.55; color: #415b72; }
+.corporate-contact-role strong { display: block; font-size: .95rem; color: #0b2545; }
+.corporate-contact-address {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  color: #0768c8;
+  font-size: .875rem;
+  font-weight: 650;
+}
+.corporate-contact-address svg { flex: none; }
+.corporate-contacts a:is(:hover, :focus-visible) bdi { text-decoration: underline; text-underline-offset: .2em; }
+@container (min-width: 21rem) {
+  .corporate-contact-address { grid-column: 2; }
+}
+@container (min-width: 37rem) {
+  .corporate-contacts a { grid-template-columns: 2.25rem minmax(0, 1fr) max-content; }
+  .corporate-contact-address { grid-column: 3; align-self: center; }
+}

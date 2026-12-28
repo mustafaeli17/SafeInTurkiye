@@ -1,5 +1,6 @@
 import { requireSupabase } from '../lib/supabase'
 import { turkiyeCalendarDate } from '../lib/turkiyeCalendarDate'
+import { officialTaxiRate } from '../lib/taxiOfficialRates'
 import { safeWebsite } from '../services/nearbyPlaces'
 
 export interface TaxiTariffRecord {
@@ -32,7 +33,18 @@ export interface TaxiTariffRow {
 // Conservative recheck window, not a claim about municipal tariff validity.
 // A newer official effective date must still be verified by an editor.
 export const TARIFF_RECHECK_DAYS = 30;
+
+// An older CMS row can use a separate, bounded municipal review only if it is
+// the same city-wide tariff. A district-specific table never proves a city row.
+function matchesMunicipalReview(row: TaxiTariffRow, city: string, now: number) {
+ const rate = officialTaxiRate(city, row.vehicle_class, undefined, now)
+ return rate && row.data_sources?.url === rate.sourceUrl && row.effective_from === rate.effectiveFrom &&
+   Number(row.opening_fare) === rate.openingFare && Number(row.per_km) === rate.perKm &&
+   Number(row.minimum_fare) === rate.minimumFare && Number(row.waiting_fare) === rate.waitingFare
+}
+
 export function eligibleTariffs(rows:TaxiTariffRow[],city:string,now=Date.now()):TaxiTariffRow[]{
+ if (!Number.isFinite(now)) return [];
  const today=turkiyeCalendarDate(now);
  const seen=new Set<string>();
  return [...rows].sort((a,b)=>b.effective_from.localeCompare(a.effective_from)).filter(row=>{
@@ -40,10 +52,11 @@ export function eligibleTariffs(rows:TaxiTariffRow[],city:string,now=Date.now())
   const verified=Date.parse(row.last_verified_at??'');
   const validDate=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
   if(!city||rowCity!==city||!['YELLOW','TURQUOISE','BLACK'].includes(row.vehicle_class)||seen.has(row.vehicle_class))return false;
-  if(!validDate(row.effective_from)||row.effective_from>today||!Number.isFinite(verified)||verified>now||now-verified>TARIFF_RECHECK_DAYS*86400000)return false;
+  if(!validDate(row.effective_from)||row.effective_from>today||!Number.isFinite(verified)||verified>now)return false;
   if(row.effective_to!==null&&(!validDate(row.effective_to)||row.effective_to<today||row.effective_to<row.effective_from))return false;
   if(row.data_sources?.verification_status!=='VERIFIED'||!row.data_sources.name?.trim()||!safeWebsite(row.data_sources.url))return false;
   if(Number(row.per_km)<=0||![row.opening_fare,row.per_km,row.minimum_fare,row.waiting_fare].every(v=>v!==null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0))return false;
+  if(now-verified>TARIFF_RECHECK_DAYS*86400000&&!matchesMunicipalReview(row,city,now))return false;
   seen.add(row.vehicle_class);return true;
  });
 }
