@@ -24,13 +24,15 @@ function output(text=answer, language='en',topic='visit') {
     usage:{input_tokens:816,output_tokens:42} }
 }
 function setup(change: Partial<typeof env> = {}, options: {
-  user?:string;role?:string;grant?:unknown;time?:number;lag?:number;generated?:unknown;error?:number
+  user?:string;role?:string;grant?:unknown;ack?:boolean;time?:number;lag?:number;generated?:unknown;error?:number
 } = {}) {
   let when = options.time ?? now
   let reserved = false
   const mock = vi.fn(async (url: string, init?:RequestInit) => {
     if(url.endsWith('/auth/v1/user'))return Response.json({id:options.user??owner,email_confirmed_at:'confirmed'})
     if(url.includes('/profiles?'))return Response.json([{role:options.role??'admin'}])
+    if(url.endsWith('/rpc/check_safe_ai_pilot'))return Response.json(options.grant??false)
+    if(url.endsWith('/rpc/finish_safe_ai_pilot'))return Response.json(options.ack??true)
     if(url.endsWith('/rpc/reserve_safe_ai_pilot')){
       when += options.lag??0
       if(reserved)return Response.json(false)
@@ -43,7 +45,7 @@ function setup(change: Partial<typeof env> = {}, options: {
   })
   const act = pilotHandler({...env,...change},mock as typeof fetch,()=>when)
   return {mock,act,model:()=>mock.mock.calls.filter(([url])=>url===endpoint),
-    holds:()=>mock.mock.calls.filter(([url])=>url.includes('/rpc/'))}
+    holds:()=>mock.mock.calls.filter(([url])=>url.endsWith('/rpc/reserve_safe_ai_pilot'))}
 }
 describe('one supervised owner-only production answer',()=>{
   it('distinguishes owner guide access from authority to use credit',async()=>{
@@ -101,13 +103,29 @@ describe('one supervised owner-only production answer',()=>{
       expect(holds()).toHaveLength(0); expect(model()).toHaveLength(0)
     }
   })
+  it.each([true,false,'true',null,{}])('offers model access only on current eligibility without burning a hold: %j',async grant=>{
+    const {act,model,holds,mock}=setup({},{grant})
+    expect(await act({method:'GET',headers})).toEqual({status:200,body:{enabled:true,canRequest:grant===true}})
+    expect(holds()).toHaveLength(0)
+    expect(model()).toHaveLength(0)
+    expect(String(mock.mock.calls.at(-1)?.[0])).toContain('check_safe_ai_pilot')
+  })
+  it('does not retry or report a completed call if its receipt cannot be confirmed',async()=>{
+    const {act,holds,model,mock}=setup({},{ack:false})
+    expect((await act(req)).status).toBe(503)
+    expect(model()).toHaveLength(1)
+    const hold=JSON.parse(String(holds()[0][1]?.body))
+    expect(JSON.parse(String(mock.mock.calls.at(-1)?.[1]?.body))).toEqual({
+      p_dispatch:hold.p_dispatch,p_input_tokens:816,p_output_tokens:42,
+    })
+  })
   it('sends only this question and language after a full atomic hold, without sharing either token', async()=>{
     const {act,model,holds}=setup()
     const result=await act(req)
     expect(result).toEqual({status:200, body:{answer,language:'en',topic:'visit'}})
     expect(holds()).toHaveLength(1)
     expect(JSON.parse(String(holds()[0][1]?.body))).toEqual({p_owner:owner,p_cost_micro_usd:5000,
-      p_org:'org-demo',p_project:'proj_demo',p_key_fingerprint:expect.stringMatching(/^[a-f0-9]{64}$/)})
+      p_dispatch:expect.stringMatching(/^[a-f0-9-]{36}$/),p_org:'org-demo',p_project:'proj_demo',p_key_fingerprint:expect.stringMatching(/^[a-f0-9]{64}$/)})
     expect(pilotHold).toBe(5000)
     const init=model()[0][1]!
     const body=JSON.parse(String(init.body))

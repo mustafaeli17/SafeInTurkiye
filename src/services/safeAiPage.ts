@@ -7,10 +7,13 @@ import { distanceInMeters } from './nearbyPlaces'
 import { hasPrivateData, localTopic, type SafeTopic } from './safeGuide'
 import { searchCityMentions, normalizeSearchText } from './searchCities'
 import { safeDiningIntent } from './safeAiDining'
+import { museumDetails } from './safeAiVisit'
+import type { VisitDetail } from '../data/safeAiVisitCopy'
 
 export const suggestions = ['taxi', 'transit', 'exchange', 'pharmacy', 'visit', 'dining', 'stay', 'tours', 'discover', 'urgent'] as const
 export type GuideTurn = {
   text: string
+  visitDetails?: VisitDetail[]
   topic: SafeTopic | 'ferry' | 'exchange' | 'unknown' | 'private' | 'visit' | 'dining' | 'stay' | 'tours' | 'discover'
   city: string
 }
@@ -37,7 +40,7 @@ const citiesByTopic: Partial<Record<SafeTopic, string>> = {
 
 const localTools = new Set<GuideTurn['topic']>(['taxi','transit','exchange','pharmacy','visit','dining','stay','tours','discover','nearby'])
 export const usesCity = (turn: GuideTurn) => localTools.has(turn.topic)
-export const needsCity = (turn: GuideTurn) => !turn.city && usesCity(turn)
+export const needsCity = (turn: GuideTurn) => !turn.city && !turn.visitDetails?.length && usesCity(turn)
 
 // Keep only the active request. A city-only clarification can complete it once.
 export function pageQuestion(value: string, selected = '', pending?: GuideTurn): GuideTurn {
@@ -56,6 +59,10 @@ export function pageQuestion(value: string, selected = '', pending?: GuideTurn):
   }
   if (example) return { text, topic: example, city }
   if (safeDiningIntent(text)) return {text, topic:'dining', city}
+  if (!topic || topic === 'nearby' || topic === 'sights' || topic === 'openingHours' || topic === 'availability') {
+    const visitDetails = museumDetails(text)
+    if (visitDetails.length) return { text, topic: 'visit', city, visitDetails }
+  }
   if (!topic || topic === 'nearby' || topic === 'sights') {
     const q = normalizeSearchText(text)
     if (/\b(?:hotel\w*|otel\w*|konakla\w*|kalabilirim|hostels?|stay|alojamiento|unterkunft|hebergement)\b|отел|гостиниц|فندق|فنادق|酒店|住宿/.test(q)) return {text, topic:'stay', city}

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { pilotHandler } from '../../server/safeAiPilot.js'
@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 const owner = '00000000-0000-4000-8000-000000000001'
 const other = '00000000-0000-4000-8000-000000000002'
 const at = '2026-12-28T15:00:00Z'
-const rpc = 'public.reserve_safe_ai_pilot(uuid,integer,text,text,text)'
+const rpc = 'public.reserve_safe_ai_pilot(uuid,integer,text,text,text,uuid)'
 const org = 'org-TestOnly1'
 const project = 'proj_TestOnly1'
 const offlineKey='sk-proj-'+'test'.repeat(10)
@@ -36,12 +36,12 @@ afterAll(async () => { await db?.close() }, 60_000)
 
 async function reserve(
   id: string | null = owner, cost: number | null = 5000,
-  organization: string | null = org, projectId: string | null = project, fingerprint: string | null = digest,
+  organization: string | null = org, projectId: string | null = project, fingerprint: string | null = digest, dispatch: string = randomUUID(),
 ) {
   const { rows } = await db.query<{ allowed: boolean }>(
     `select public.reserve_safe_ai_pilot(p_owner => $1, p_cost_micro_usd => $2,
-       p_org => $3, p_project => $4, p_key_fingerprint => $5) as allowed`,
-    [id, cost, organization, projectId, fingerprint],
+       p_org => $3, p_project => $4, p_key_fingerprint => $5, p_dispatch => $6) as allowed`,
+    [id, cost, organization, projectId, fingerprint, dispatch],
   )
   return rows[0].allowed
 }
@@ -67,12 +67,12 @@ async function fixture(now = at) {
     )`, [owner, now, org, project, digest])
 }
 
-it('exposes exactly one required five-parameter RPC with no unbound overload', async () => {
+it('exposes exactly one required six-parameter RPC with no unbound overload', async () => {
   const { rows } = await db.query(`
     select proargnames as names, pronargdefaults as defaults, oid = $1::regprocedure as signature
     from pg_proc where pronamespace = 'public'::regnamespace and proname = 'reserve_safe_ai_pilot'`, [rpc])
   expect(rows).toEqual([{
-    names: ['p_owner', 'p_cost_micro_usd', 'p_org', 'p_project', 'p_key_fingerprint'],
+    names: ['p_owner', 'p_cost_micro_usd', 'p_org', 'p_project', 'p_key_fingerprint', 'p_dispatch'],
     defaults: 0, signature: true,
   }])
 })
@@ -101,8 +101,11 @@ it('binds two simulated function workers to one real SQL hold without storing th
     if(String(url).includes('/profiles?'))return Response.json([{role:'admin'}])
     const body=JSON.parse(String(options?.body))
     if(String(url).endsWith('/rpc/reserve_safe_ai_pilot')){
-      expect(Object.keys(body).sort()).toEqual(['p_cost_micro_usd','p_key_fingerprint','p_org','p_owner','p_project'])
-      return Response.json(await reserve(body.p_owner,body.p_cost_micro_usd,body.p_org,body.p_project,body.p_key_fingerprint))
+      expect(Object.keys(body).sort()).toEqual(['p_cost_micro_usd','p_dispatch','p_key_fingerprint','p_org','p_owner','p_project'])
+      return Response.json(await reserve(body.p_owner,body.p_cost_micro_usd,body.p_org,body.p_project,body.p_key_fingerprint,body.p_dispatch))
+    }
+    if(String(url).endsWith('/rpc/finish_safe_ai_pilot')){
+      return Response.json(await finish(body.p_dispatch,body.p_input_tokens,body.p_output_tokens))
     }
     expect(url).toBe('https://api.openai.com/v1/responses')
     expect(JSON.parse(body.input)).toEqual(input)
@@ -117,7 +120,7 @@ it('binds two simulated function workers to one real SQL hold without storing th
   await db.exec('reset role')
   const hold=await db.query<Record<string, unknown>>('select * from safe_ai_private.pilot_hold')
   expect(hold.rows).toHaveLength(1)
-  expect(Object.keys(hold.rows[0]).sort()).toEqual(['micro_usd','reserved_at','singleton'])
+  expect(Object.keys(hold.rows[0]).sort()).toEqual(['dispatch_id','micro_usd','reserved_at','slot'])
 })
 
 it.each(['anon', 'authenticated'])('blocks %s even with legacy default grants', async role => {
@@ -220,6 +223,56 @@ it('requires the approved owner and exact full hold, without spending a slot on 
   expect(await reserve(other)).toBe(false)
   for (const cost of [null, 0, -1, 1, 4999, 5001]) expect(await reserve(owner, cost)).toBe(false)
   expect(await reserve()).toBe(true)
+})
+
+async function finish(dispatch:string, input=500, output=64) {
+  const {rows}=await db.query<{ok:boolean}>('select public.finish_safe_ai_pilot($1,$2,$3) as ok',[dispatch,input,output])
+  return rows[0].ok
+}
+
+async function batch() {
+  await fixture()
+  await db.exec(`update safe_ai_private.pilot_proof set approved_calls=8,approved_micro_usd=40000,
+    provider_key_hard_cap_micro_usd=40000,free_credit_micro_usd=28000000; set local role service_role`)
+}
+
+async function advance() {
+  // Advance only the test ledger to simulate the rate interval with a fresh proof.
+  await db.exec("reset role; update safe_ai_private.pilot_hold set reserved_at=reserved_at-interval '16 seconds'; set local role service_role")
+}
+
+it('blocks all workers after an ambiguous provider outcome, even after the cooldown',async()=>{
+  await batch()
+  const id=randomUUID()
+  expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+  await advance()
+  expect(await finish(randomUUID())).toBe(false)
+  expect(await finish(id,16385)).toBe(false)
+  expect(await finish(id,300,257)).toBe(false)
+  expect(await reserve()).toBe(false)
+})
+
+it('counts eight distinct successful dispatches globally with no refunds, replay or burst',async()=>{
+  await batch()
+  for(let i=0;i<8;i++){
+    const id=randomUUID()
+    expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+    expect(await finish(id)).toBe(true)
+    expect(await finish(id)).toBe(false)
+    expect(await reserve()).toBe(false)
+    await advance()
+    expect(await reserve(owner,5000,org,project,digest,id)).toBe(false)
+  }
+  expect(await reserve()).toBe(false)
+  const {rows}=await db.query('select sum(micro_usd)::int as capped from safe_ai_private.pilot_hold')
+  expect(rows).toEqual([{capped:40000}])
+})
+
+it.each(['approved_calls=9,approved_micro_usd=45000','free_credit_micro_usd=39999',
+  'provider_key_hard_cap_micro_usd=40001','paid_renewal_disabled=false'])('rejects invalid batch %s',async invalid=>{
+  await batch()
+  await db.exec('reset role; update safe_ai_private.pilot_proof set '+invalid+'; set local role service_role')
+  expect(await reserve()).toBe(false)
 })
 
 it('allows a single hold across queued retries, failure and a changed owner', async () => {

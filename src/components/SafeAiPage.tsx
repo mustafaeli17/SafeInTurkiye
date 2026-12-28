@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, MapPin } from 'lucide-react'
 import { safeAiPageCopy } from '../data/safeAiPageCopy'
+import { visitDetailCopy } from '../data/safeAiVisitCopy'
 import { guideCopy, guideOnlyNotice, trialCopy, reviewIncomplete } from '../data/safeAiCopy'
 import { askGuide } from '../services/askGuide'
 import { cityDisplayName } from '../lib/cityLocale'
@@ -49,10 +50,13 @@ export function Answer({ lang, turn }: { lang: SearchLanguage; turn: GuideTurn }
   }
   if (topic === 'visit' || topic === 'dining' || topic === 'stay') {
     const section = ({ visit: 'experiences', dining: 'food', stay: 'stay' } as const)[topic]
+    const details = topic === 'visit' ? turn.visitDetails : undefined
     return <>
-      <p>{copy[`${topic}Answer`]}</p>
-      {topic==='visit' && highlights}
-      <a className="sai-action" href={localizePath(sectionPath(section) + '?city=' + city, lang)}>
+      {details?.length ? details.map(key => <p key={key}>{visitDetailCopy[lang][key]}</p>) : <>
+        <p>{copy[`${topic}Answer`]}</p>
+        {topic==='visit' && highlights}
+      </>}
+      <a className="sai-action" href={localizePath(sectionPath(section) + (city ? '?city=' + city : ''), lang)}>
         {guideCopy[lang].tools[section]} <ArrowUpRight size={18} aria-hidden="true"/>
       </a>
     </>

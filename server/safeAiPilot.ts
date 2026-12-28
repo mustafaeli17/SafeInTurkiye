@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { searchLanguages, type SearchLanguage } from '../src/lib/searchLocales.js'
 import { pilotQuestionAllowed, pilotTopics, safePilotText, type PilotAnswer } from '../src/lib/safeAiRules.js'
 
@@ -55,7 +55,7 @@ function prompt(input:Question) {
   return body
 }
 
-async function parseResponse(res:Response,lang:SearchLanguage):Promise<PilotAnswer|null>{
+async function parseResponse(res:Response,lang:SearchLanguage):Promise<{answer:PilotAnswer;inputTokens:number;outputTokens:number}|null>{
   if(!res.ok) return null
   const json=await res.json()
   if(json?.status!=='completed'||json.error||json.incomplete_details||!Array.isArray(json.output))return null
@@ -69,7 +69,7 @@ async function parseResponse(res:Response,lang:SearchLanguage):Promise<PilotAnsw
   const data=JSON.parse(m.content[0].text)
   if(!data || Object.keys(data).length!==3 || data.language!==lang || !pilotTopics.includes(data.topic)
     || !safePilotText(data.answer,lang))return null
-  return {answer:data.answer.trim(),language:lang,topic:data.topic}
+  return {answer:{answer:data.answer.trim(),language:lang,topic:data.topic},inputTokens:usage.input_tokens,outputTokens:usage.output_tokens}
 }
 
 function siteAllowed(req:PilotRequest,env:Env) {
@@ -116,25 +116,40 @@ export function pilotHandler(env:Env, request:typeof fetch, now:()=>number=Date.
       const canRequest=env.VERCEL_ENV==='production'&&env.SAFE_AI_PILOT_ANSWERS==='true'&&
         !!key && /^sk-proj-[a-zA-Z0-9_-]{30,500}$/.test(key) && !!org && /^org-[a-zA-Z0-9]+$/.test(org)&&
         !!project && /^proj_[a-zA-Z0-9]+$/.test(project)&&now()+15000<pilotDeadline
-      if(!input)return {status:200,body:{enabled:true,canRequest}}
-      if(!canRequest||!key||!org||!project)return deny(503)
+      const guide = (ready=false):Result=>({status:200,body:{enabled:true,canRequest:ready}})
+      if(!canRequest||!key||!org||!project)return input?deny(503):guide()
+      const binding={
+        p_owner:owner,p_cost_micro_usd:pilotHold,p_org:org,p_project:project,
+        p_key_fingerprint:createHash('sha256').update(key).digest('hex'),
+      }
+      async function confirmed(rpc:'check'|'reserve'|'finish',params:Record<string,string|number>){
+        const t=now()
+        try {
+          const result=await request(url+'/rest/v1/rpc/'+rpc+'_safe_ai_pilot',{
+            method:'POST',headers,body:JSON.stringify(params),signal:AbortSignal.timeout(3000),redirect:'error',cache:'no-store',
+          })
+          if(!result.ok||await result.json()!==true)return false
+          const end=now()
+          return end>=t && end-t<3000 && end+(rpc==='finish'?0:9000)<pilotDeadline
+        } catch {return false}
+      }
+      // GET never burns a slot. POST rechecks all evidence inside the atomic
+      // reservation, including if the offer on screen has since expired.
+      if(!input)return guide(now()>=nextPost && await confirmed('check',binding))
       if(now()<nextPost)return deny(429)
       nextPost=now()+15000
       const body=prompt(input)
-      const t=now()
-      const hold=await request(url+'/rest/v1/rpc/reserve_safe_ai_pilot',{
-        method:'POST',headers,body:JSON.stringify({
-          p_owner:owner,p_cost_micro_usd:pilotHold,p_org:org,p_project:project,
-          p_key_fingerprint:createHash('sha256').update(key).digest('hex'),
-        }),
-        signal:AbortSignal.timeout(3000),redirect:'error',cache:'no-store',
-      })
-      // Never derive a proof from a client field or static Balance env var.
-      if(!hold.ok || await hold.json()!==true || now()<t || now()-t>=3000 || now()+9000>=pilotDeadline)return deny(503)
+      const p_dispatch=randomUUID()
+      if(!await confirmed('reserve',{...binding,p_dispatch}))return deny(503)
       const res=await request(provider,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',
         'OpenAI-Organization':org,'OpenAI-Project':project},body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)})
-      const answer=await parseResponse(res,input.language)
-      return answer?{status:200,body:answer}:deny(503)
+      const parsed=await parseResponse(res,input.language)
+      // No automatic retries. A lost or rejected response leaves the hold
+      // outstanding, preventing further model calls across all instances.
+      if(!parsed||!await confirmed('finish',{
+        p_dispatch,p_input_tokens:parsed.inputTokens,p_output_tokens:parsed.outputTokens,
+      }))return deny(503)
+      return {status:200,body:parsed.answer}
     } catch {return deny(503)}
   }
 }

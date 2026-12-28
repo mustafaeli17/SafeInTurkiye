@@ -403,6 +403,14 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  useEffect(() => {
+    // Staff access can be verified in another tab without submitting this form.
+    if (!isStaff || !authModalOpen) return;
+    setAuthModalOpen(false);
+    setAuthEmail('');
+    setAuthPassword('');
+    setAuthError(null);
+  }, [isStaff, authModalOpen]);
   function closeSignIn(){
     if(authBusy)return;
     setAuthModalOpen(false);setAuthPassword('');setAuthError(null);
@@ -1106,7 +1114,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
       </div>
 
       </div>
-      {authModalOpen && (
+      {authModalOpen && !isStaff && (
         <AccessibleDialog label={authCopy[lang][0]} onClose={closeSignIn}>
           <form onSubmit={event=>{event.preventDefault();void submitSignIn();}} className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl space-y-4 text-center">
             <div className="w-12 h-12 rounded-2xl bg-sky-50 text-[#087FFF] flex items-center justify-center mx-auto">

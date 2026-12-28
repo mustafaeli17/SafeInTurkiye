@@ -1,4 +1,4 @@
--- REVIEW ONLY. No migration, funding proof, grant of credit or live test is issued here.
+-- Approval required. This creates only an empty ledger, never a funding proof.
 -- One production database must serve all workers. Do not expose safe_ai_private
 -- through the Data API. Do not clone or restore this ledger into an active pilot.
 -- An independent verifier must bind approval, pricing, free balance and payment
@@ -44,44 +44,43 @@ create table safe_ai_private.pilot_proof (
   proof_expires_at timestamptz not null
 );
 
--- The single possible primary key is global, including across owner changes.
--- No refund or release on timeout, delivery failure, restart or retry.
+-- Append only. The global slot number is independent of the worker or key.
+-- Missing acknowledgement (timeout, 429, malformed result) prevents any
+-- further dispatch, even if a different worker receives a subsequent request.
 create table safe_ai_private.pilot_hold (
-  singleton boolean primary key check (singleton),
+  slot integer primary key check (slot between 1 and 8),
+  dispatch_id uuid unique not null,
   reserved_at timestamptz not null,
   micro_usd integer not null check (micro_usd = 5000)
+);
+create table safe_ai_private.pilot_receipt (
+  dispatch_id uuid primary key references safe_ai_private.pilot_hold(dispatch_id),
+  input_tokens integer not null check(input_tokens between 1 and 16384),
+  output_tokens integer not null check(output_tokens between 1 and 256)
 );
 
 alter table safe_ai_private.pilot_proof enable row level security;
 alter table safe_ai_private.pilot_hold enable row level security;
-revoke all on safe_ai_private.pilot_proof, safe_ai_private.pilot_hold
+alter table safe_ai_private.pilot_receipt enable row level security;
+revoke all on safe_ai_private.pilot_proof, safe_ai_private.pilot_hold, safe_ai_private.pilot_receipt
   from public, anon, authenticated, service_role;
--- The server's BYPASSRLS role can only read the attestation and burn a slot.
--- No API role can create or refresh proof, release the hold or truncate the ledger.
 grant select on safe_ai_private.pilot_proof to service_role;
-grant insert on safe_ai_private.pilot_hold to service_role;
+grant select,insert on safe_ai_private.pilot_hold, safe_ai_private.pilot_receipt to service_role;
 
-create function public.reserve_safe_ai_pilot(
-  p_owner uuid, p_cost_micro_usd integer, p_org text, p_project text, p_key_fingerprint text
-)
-returns boolean
-language plpgsql volatile security invoker
+-- Private helper, not a PostgREST endpoint. Both public RPCs use DB time.
+create function safe_ai_private.next_slot(p_owner uuid, p_cost_micro_usd integer, p_org text, p_project text, p_key_fingerprint text, checked_at timestamptz)
+returns integer
+language sql stable security invoker
 set search_path = ''
 as $$
-declare
-  checked_at constant timestamptz := pg_catalog.clock_timestamp();
-  cutoff constant timestamptz := timestamptz '2027-01-02T21:00:00Z';
-begin
-  if current_user <> 'service_role' or p_owner is null
-     or p_cost_micro_usd is distinct from 5000 then
-    return false;
-  end if;
-
-  -- The server must reject slow or ambiguous RPC responses (>= 3 seconds)
-  -- and may dispatch exactly once only after the committed RPC returns true.
-  insert into safe_ai_private.pilot_hold (singleton, reserved_at, micro_usd)
-  select true, checked_at, p_cost_micro_usd
-  from safe_ai_private.pilot_proof as proof
+  with ledger as (
+    select count(*)::integer as spent, max(h.reserved_at) as last_dispatch,
+      count(*) filter (where r.dispatch_id is null) as pending
+    from safe_ai_private.pilot_hold h
+    left join safe_ai_private.pilot_receipt r using(dispatch_id)
+  )
+  select ledger.spent+1
+  from safe_ai_private.pilot_proof as proof cross join ledger
   where proof.owner_id = p_owner
     and proof.org = p_org
     and proof.project = p_project
@@ -90,32 +89,81 @@ begin
     and proof.environment = 'production'
     and proof.model = 'gpt-5.4-nano'
     and proof.production_approved
-    and proof.approved_calls = 1
-    and proof.approved_micro_usd = p_cost_micro_usd
+    and proof.approved_calls between 1 and 8
+    and proof.approved_micro_usd = p_cost_micro_usd * proof.approved_calls
     and proof.business_free_only
     and proof.card_charges_blocked
     and proof.auto_recharge_disabled
     and proof.paid_renewal_disabled
     and proof.fees_blocked
     and proof.provider_key_hard_cap_verified
-    and proof.provider_key_hard_cap_micro_usd between proof.verified_cost_with_margin_micro_usd and p_cost_micro_usd
+    and proof.provider_key_hard_cap_micro_usd between proof.verified_cost_with_margin_micro_usd * proof.approved_calls and proof.approved_micro_usd
     -- ceil((16384 input * 0.20 + 256 output * 1.25) * 1.25) in micro-USD.
     -- Never accept a verifier that understates the conservative cost floor.
     and proof.verified_cost_with_margin_micro_usd between 4496 and p_cost_micro_usd
-    and proof.free_credit_micro_usd >= p_cost_micro_usd
+    and proof.free_credit_micro_usd >= proof.approved_micro_usd
     and proof.verified_at <= checked_at
     and proof.proof_expires_at <= proof.verified_at + interval '15 seconds'
     and proof.proof_expires_at > checked_at + interval '3 seconds'
     and proof.approval_ends_at > checked_at + interval '15 seconds'
-    and proof.approval_ends_at <= cutoff
+    and proof.approval_ends_at <= timestamptz '2027-01-02T21:00:00Z'
     and proof.credit_ends_at > checked_at + interval '15 seconds'
-    and proof.credit_ends_at <= cutoff
+    and proof.credit_ends_at <= timestamptz '2027-01-02T21:00:00Z'
+    and current_user = 'service_role'
+    and p_cost_micro_usd = 5000
+    and ledger.spent < proof.approved_calls
+    and ledger.pending = 0
+    and (ledger.last_dispatch is null or ledger.last_dispatch <= checked_at - interval '15 seconds');
+$$;
+revoke all on function safe_ai_private.next_slot(uuid, integer, text, text, text, timestamptz) from public, anon, authenticated, service_role;
+grant execute on function safe_ai_private.next_slot(uuid, integer, text, text, text, timestamptz) to service_role;
+
+create function public.check_safe_ai_pilot(p_owner uuid, p_cost_micro_usd integer, p_org text, p_project text, p_key_fingerprint text)
+returns boolean
+language sql volatile security invoker
+set search_path = ''
+as $$
+  select safe_ai_private.next_slot(p_owner,p_cost_micro_usd,p_org,p_project,p_key_fingerprint,pg_catalog.clock_timestamp()) is not null;
+$$;
+revoke all on function public.check_safe_ai_pilot(uuid, integer, text, text, text) from public, anon, authenticated, service_role;
+grant execute on function public.check_safe_ai_pilot(uuid, integer, text, text, text) to service_role;
+
+create function public.reserve_safe_ai_pilot(p_owner uuid, p_cost_micro_usd integer, p_org text, p_project text, p_key_fingerprint text, p_dispatch uuid)
+returns boolean
+language plpgsql volatile security invoker
+set search_path = ''
+as $$
+declare
+  checked_at constant timestamptz := pg_catalog.clock_timestamp();
+  proposed integer;
+begin
+  proposed := safe_ai_private.next_slot(p_owner,p_cost_micro_usd,p_org,p_project,p_key_fingerprint,checked_at);
+  if proposed is null or p_dispatch is null then return false; end if;
+  -- Concurrent workers seeing the same snapshot contend for the same PK.
+  -- No retry at another slot and no refund if transmission is uncertain.
+  insert into safe_ai_private.pilot_hold(slot,dispatch_id,reserved_at,micro_usd)
+  values(proposed,p_dispatch,checked_at,p_cost_micro_usd)
   on conflict do nothing;
   return found;
 end;
 $$;
+revoke all on function public.reserve_safe_ai_pilot(uuid, integer, text, text, text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.reserve_safe_ai_pilot(uuid, integer, text, text, text, uuid) to service_role;
 
-revoke all on function public.reserve_safe_ai_pilot(uuid, integer, text, text, text)
-  from public, anon, authenticated, service_role;
-grant execute on function public.reserve_safe_ai_pilot(uuid, integer, text, text, text) to service_role;
+create function public.finish_safe_ai_pilot(p_dispatch uuid, p_input_tokens integer, p_output_tokens integer)
+returns boolean
+language plpgsql volatile security invoker
+set search_path = ''
+as $$
+begin
+  insert into safe_ai_private.pilot_receipt(dispatch_id,input_tokens,output_tokens)
+  select dispatch_id,p_input_tokens,p_output_tokens from safe_ai_private.pilot_hold
+  where current_user='service_role' and dispatch_id=p_dispatch
+    and p_input_tokens between 1 and 16384 and p_output_tokens between 1 and 256
+  on conflict do nothing;
+  return found;
+end;
+$$;
+revoke all on function public.finish_safe_ai_pilot(uuid, integer, integer) from public, anon, authenticated, service_role;
+grant execute on function public.finish_safe_ai_pilot(uuid, integer, integer) to service_role;
 commit;

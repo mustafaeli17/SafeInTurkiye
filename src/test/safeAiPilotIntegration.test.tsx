@@ -25,6 +25,7 @@ it('exercises the owner client, API authorization, generated text, fixed URL and
   const provider=vi.fn(async (url:string,init:RequestInit)=>{
     if(url.endsWith('/auth/v1/user'))return Response.json({id:owner,email_confirmed_at:'confirmed'})
     if(url.includes('/profiles?'))return Response.json([{role:'admin'}])
+    if(url.endsWith('/rpc/check_safe_ai_pilot')||url.endsWith('/rpc/finish_safe_ai_pilot'))return Response.json(true)
     if(url.endsWith('/rpc/reserve_safe_ai_pilot'))return Response.json(true)
     expect(url).toBe('https://api.openai.com/v1/responses')
     expect(JSON.parse(JSON.parse(String(init.body)).input)).toEqual({question,language:lang})
@@ -50,7 +51,7 @@ it('exercises the owner client, API authorization, generated text, fixed URL and
   expect(browser).not.toHaveBeenCalled()
   identity.mockResolvedValue({data:{session:{access_token:'fake.test.token'}}})
   expect(await canUseSafeAiPilot()).toBe(true)
-  expect(provider.mock.calls).toHaveLength(2)
+  expect(provider.mock.calls).toHaveLength(3)
   const reply=await requestPilotAnswer(question,lang,new AbortController().signal)
   expect(reply).toEqual({answer,language:lang,topic:'visit'})
   const html=renderToStaticMarkup(<DirectReply lang="es" generated city="istanbul" reply={reply!}/>)
