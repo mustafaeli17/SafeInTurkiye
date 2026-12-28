@@ -29,6 +29,14 @@ it('keeps the former contact and topic selector when explicitly switched off', a
   expect(page).not.toContain('@safeinturkiye.com')
 })
 
+it.each(Object.keys(roles))('keeps emergency access and all five mailboxes in static %s contact HTML', async lang => {
+  const { SearchGuide } = await import('../components/SearchGuide')
+  const html = renderToStaticMarkup(<SearchGuide path="/contact" lang={lang} standalone/>)
+  expect(recipients(html)).toEqual(mailboxes)
+  expect(html.match(/href="tel:112"/g)).toHaveLength(1)
+  expect(html).not.toContain('@gmail.com')
+})
+
 it('defaults to all five corporate recipients when the flag is omitted', async () => {
   vi.stubEnv('VITE_CORPORATE_CONTACTS', undefined)
   const { default: SiteInformation } = await import('../components/SiteInformation')

@@ -28,6 +28,10 @@ export function SearchGuide({path,lang,standalone=false}:{path:string;lang:strin
   </>}
   {page.info && <p className="break-words">{siteOperatorName}{!(page.info==='contact'&&corporateContactsEnabled) && <> · <a href={'mailto:'+generalEmail}>{generalEmail}</a></>}</p>}
   {page.info==='contact' && corporateContactsEnabled && <CorporateContacts lang={lang}/>}
+  {page.info==='contact' && <aside>
+    <a className="inline-flex min-h-11 items-center font-semibold text-red-700 underline" href="tel:112">{ui[8]}</a>
+    <p>{ui[9]}</p>
+  </aside>}
   <details className={disclosureClass}>
    <summary className={summaryClass}><span>{ui[3]}</span><Chevron/></summary>
    <nav aria-label={ui[3]} className="grid grid-cols-1 gap-2 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-3">{page.links.map(link=><a key={link.href} className="flex min-h-11 items-center rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2 font-medium text-blue-700 transition-colors hover:border-blue-200 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500" href={link.href}>{link.label}</a>)}</nav>
