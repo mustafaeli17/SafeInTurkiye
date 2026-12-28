@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, MapPin } from 'lucide-react'
-import { safeAiPageCopy } from '../data/safeAiPageCopy'
+import { safeAiPageCopy, travelTips } from '../data/safeAiPageCopy'
 import { visitDetailCopy } from '../data/safeAiVisitCopy'
 import { guideCopy, guideOnlyNotice, trialCopy, reviewIncomplete } from '../data/safeAiCopy'
 import { askGuide } from '../services/askGuide'
@@ -38,6 +38,10 @@ export function Answer({ lang, turn }: { lang: SearchLanguage; turn: GuideTurn }
   const place=publicCities.find(item=>item.slug===city)
   const sights=place && ('places' in place && Array.isArray(place.places) ? place.places : cityNames[place.name as keyof typeof cityNames]?.highlights.map(item=>item.name))
   const highlights=sights?.length?<p><bdi>{sights.slice(0,3).join(' · ')}</bdi></p>:null
+  if (turn.tip && (topic==='nearby' || topic==='stay' || topic==='transit' || topic==='tours')) {
+    return <DirectReply lang={lang} city={city} cafe={turn.tip==='findCafe'}
+      reply={{topic,answer:travelTips[lang][turn.tip]}}/>
+  }
   if (topic === 'tours' || topic === 'discover') {
     const target = topic === 'tours' ? sectionPath('tours') + '?city=' + city : '/cities/' + city
     return <>

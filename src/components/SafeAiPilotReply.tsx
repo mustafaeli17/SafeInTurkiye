@@ -13,14 +13,15 @@ import { GuideSource } from './SafeAiPanel'
 const sections = {taxi:'taxi',transit:'transit',pharmacy:'nearme',currency:'currency',nearby:'nearme',
   dining:'food',visit:'experiences',stay:'stay',tours:'tours',discover:'city'} as const
 
-export function DirectReply({lang,reply,city,generated=false,guideTopic}:{
+export function DirectReply({lang,reply,city,generated=false,guideTopic,cafe=false}:{
   lang:SearchLanguage;reply:{answer:string;topic:PilotTopic|'balloons';source?:string};city:string;generated?:boolean
-  guideTopic?: GuideTurn['topic']
+  guideTopic?: GuideTurn['topic'];cafe?:boolean
 }) {
   const section=reply.topic==='balloons'?'experiences':sections[reply.topic]
   const copy=guideCopy[lang]
   const params=new URLSearchParams()
   if(reply.topic==='pharmacy')params.set('category','pharmacy')
+  if(cafe && reply.topic==='nearby')params.set('category','cafe')
   if(city)params.set('city',city)
   const href=section==='city' ? (city?'/cities/'+city:'/')
     : sectionPath(section)+(params.size?'?'+params:'')
@@ -59,7 +60,7 @@ export function SafeAiPilotReply({lang,turn,children}:{lang:SearchLanguage;turn:
     if(!signal.aborted)setState(result??'blocked')
   }
   if(state==='pending')return <p role="status" className="sai-trial-note">{guideCopy[lang].loading}</p>
-  if(typeof state==='object')return <DirectReply lang={lang} city={turn.city} generated guideTopic={turn.topic}
+  if(typeof state==='object')return <DirectReply lang={lang} city={turn.city} generated guideTopic={turn.topic} cafe={turn.tip==='findCafe'}
     reply={{answer:state.answer,topic:state.topic,source:turn.topic==='ferry'?ferrySchedule(lang):undefined}}/>
   return <>
     <strong className="sai-mode">{copy.guide}</strong>

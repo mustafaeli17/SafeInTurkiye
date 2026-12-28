@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, expect, it, vi } from 'vitest'
+import { pageQuestion } from '../services/safeAiPage'
 import SafeAiPage from '../components/SafeAiPage'
 import { pilotCopy } from '../data/safeAiPilotCopy'
 import { safeAiPageCopy } from '../data/safeAiPageCopy'
@@ -106,4 +107,41 @@ it('preserves a specific dining search near a museum',()=>{
   const html=renderToStaticMarkup(<SafeAiPage lang="tr" initialQuery="İstanbul’da müzenin yakınında restoran nerede?"/>)
   expect(html).toContain(safeAiPageCopy.tr.diningAnswer)
   expect(html).not.toContain('/activities?city=istanbul')
+})
+
+it.each([
+  ['de','spät','/de/hotels?city=antalya'],
+  ['fr','moins de correspondances','/fr/transport?city=izmir'],
+  ['es','punto de encuentro','/es/tours?city=cappadocia'],
+  ['ru','геолокац','/ru/near-me?category=cafe&amp;city=istanbul'],
+] as const)('uses the specific travel constraint for %s without losing the city', (lang,phrase,href)=>{
+  const sample=pilotSamples.find(row=>row.lang===lang)!
+  pilot.state='offer'
+  const html=renderToStaticMarkup(<SafeAiPage lang={lang} initialQuery={sample.question}/>)
+  expect(html.split('class="sai-answer"')[1].split('class="sai-trial"')[0].toLowerCase()).toContain(phrase)
+  expect(html).toContain('href="'+href+'"')
+  expect(html).toContain(pilotCopy[lang].consent)
+  expect(html).not.toContain(pilotCopy[lang].generated)
+})
+
+it.each([
+  ['Antalya’da otele gece geç giriş yapabilir miyim?', '/tr/hotels?city=antalya','resepsiyon'],
+  ['İstanbul’da otelimin yanında kafe arıyorum, konumumu paylaşmak istemiyorum.', '/tr/near-me?category=cafe&amp;city=istanbul','konum'],
+  ['Kapadokya turu için otelden alma var mı?', '/tr/tours?city=cappadocia','buluşma'],
+  ['İzmir metrosunda en az aktarma ile nasıl giderim?', '/tr/transport?city=izmir','aktarma'],
+])('resolves related Turkish questions in the guide: %s',(q,href,word)=>{
+  pilot.state='guide'
+  const html=renderToStaticMarkup(<SafeAiPage lang="tr" initialQuery={q}/>)
+  expect(html).toContain('href="'+href+'"')
+  expect(html.split('class="sai-answer"')[1].toLowerCase()).toContain(word)
+})
+it.each([
+  'How do I avoid a private airport transfer in Istanbul?',
+  'I want a hotel near a cafe in Istanbul',
+  'Can I book a late check-out at a hotel in Antalya?',
+  'Kafeye yakın otel arıyorum İstanbul’da',
+  'İstanbul’da metroda acil yardım gerekiyor, az aktarma istiyorum',
+  'I need help finding a nearby cafe, contact me at test@example.org',
+])('does not replace another intent with a generic tip for %s',text=>{
+  expect(pageQuestion(text).tip).toBeUndefined()
 })
