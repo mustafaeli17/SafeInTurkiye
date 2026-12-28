@@ -24,7 +24,7 @@ beforeAll(async () => {
     create role service_role bypassrls;
     alter default privileges in schema public grant execute on functions to anon, authenticated;
   `)
-  await db.exec(await readFile('docs/safe-ai/pilot-quota.sql', 'utf8'))
+  await db.exec(await readFile('supabase/migrations/20261228212848_safe_ai_owner_trial_meter.sql', 'utf8'))
   const { rows } = await db.query<{ sql: string }>(
     'select pg_get_functiondef($1::regprocedure) as sql', [rpc],
   )
@@ -130,6 +130,17 @@ it.each(['anon', 'authenticated'])('blocks %s even with legacy default grants', 
   expect(rows).toEqual([{ internal: false, rpc: false }])
   await db.exec(`set local role ${role}`)
   await expect(reserve()).rejects.toMatchObject({ code: '42501' })
+})
+
+it('keeps all metering RPCs and the one-way binding off client roles',async()=>{
+  const {rows}=await db.query(`select count(*)::int as permitted from pg_proc p
+    where p.pronamespace='public'::regnamespace and p.proname in
+    ('check_safe_ai_pilot','reserve_safe_ai_pilot','finish_safe_ai_pilot')
+    and (has_function_privilege('anon',p.oid,'execute') or has_function_privilege('authenticated',p.oid,'execute'))`)
+  expect(rows).toEqual([{permitted:0}])
+  const perms=await db.query(`select has_table_privilege('service_role','safe_ai_private.pilot_binding',
+    'UPDATE,DELETE,TRUNCATE,TRIGGER') as can_change`)
+  expect(perms.rows).toEqual([{can_change:false}])
 })
 
 it('allows neither arming nor a reset from the server role, including TRUNCATE', async () => {
@@ -250,6 +261,41 @@ it('blocks all workers after an ambiguous provider outcome, even after the coold
   expect(await finish(id,16385)).toBe(false)
   expect(await finish(id,300,257)).toBe(false)
   expect(await reserve()).toBe(false)
+})
+
+it('only records an opaque server binding on preflight and never treats it as funding proof',async()=>{
+  const check=await db.query<{sql:string}>("select pg_get_functiondef('public.check_safe_ai_pilot(uuid,integer,text,text,text)'::regprocedure) as sql")
+  await db.exec(check.rows[0].sql.replaceAll('pg_catalog.clock_timestamp()', `timestamptz '${at}'`))
+  await db.exec('set local role service_role')
+  for (const fp of [digest,localDigest]) {
+    const {rows}=await db.query('select public.check_safe_ai_pilot($1,5000,$2,$3,$4) as ok',[owner,org,project,fp])
+    expect(rows).toEqual([{ok:false}])
+  }
+  expect(await reserve()).toBe(false)
+  await db.exec('reset role')
+  const {rows}=await db.query(`select key_fingerprint=$1 as bound,
+    (select count(*)::int from safe_ai_private.pilot_hold) as used,
+    (select count(*)::int from safe_ai_private.pilot_proof) as proofs
+    from safe_ai_private.pilot_binding`,[digest])
+  expect(rows).toEqual([{bound:true,used:0,proofs:0}])
+})
+
+it('requires a new independent observation for a later hold with a lower remaining provider cap',async()=>{
+  await batch()
+  const id=randomUUID()
+  expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+  expect(await finish(id)).toBe(true)
+  await db.exec('reset role')
+  const after='2026-12-28T15:00:20Z'
+  await db.exec(definition.replace('pg_catalog.clock_timestamp()', `timestamptz '${after}'`))
+  await db.exec('set local role service_role')
+  expect(await reserve()).toBe(false)
+  await db.exec(`reset role; update safe_ai_private.pilot_proof set verified_at='${after}',
+    proof_expires_at=timestamptz '${after}'+interval '15 seconds', provider_key_hard_cap_micro_usd=30000;
+    set local role service_role`)
+  expect(await reserve()).toBe(false)
+  await db.exec('reset role; update safe_ai_private.pilot_proof set provider_key_hard_cap_micro_usd=35000; set local role service_role')
+  expect(await reserve()).toBe(true)
 })
 
 it('counts eight distinct successful dispatches globally with no refunds, replay or burst',async()=>{
