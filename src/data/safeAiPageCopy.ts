@@ -5,12 +5,13 @@ type PageLabel =
   | 'location' | 'locating' | 'locationFailed' | 'locationNotice'
   | 'mic' | 'micNotice' | 'micUnavailable' | 'micStop' | 'micError' | 'send'
   | 'faq' | 'disclaimer' | 'taxi' | 'transit' | 'exchange' | 'pharmacy'
-  | 'visit' | 'dining' | 'stay' | 'urgent' | 'visitAnswer' | 'diningAnswer' | 'stayAnswer'
+  | 'visit' | 'dining' | 'stay' | 'urgent' | 'visitAnswer' | 'museumMeal' | 'diningAnswer' | 'stayAnswer'
   | 'tours' | 'discover' | 'tourAction' | 'cityAction' | 'toursAnswer' | 'discoverAnswer' | 'whichCity' | 'noMatch' | 'chatLabel'
   | 'ferry' | 'schedule' | 'example' | 'exchangeAnswer' | 'exchangeAction' | 'localOnly';
 
 export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> = {
   tr: {
+    museumMeal: 'Önce görmek istediğin müzeyi seç. Sonra aynı semtte, müzeden yürüyerek ulaşabileceğin bir restoran bul. Böylece yolda daha az vakit geçirirsin.',
     hello: 'Merhaba, ben',
     intro: 'Türkiye’de seyahatinle ilgili ne merak ediyorsun?',
     newChat: 'Yeni sohbet',
@@ -58,6 +59,7 @@ export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> =
     chatLabel: 'Safe AI sohbeti',
   },
   en: {
+    museumMeal: 'Pick the museum you most want to see, then look for a restaurant a short walk away. Check the museum’s visiting hours before you decide when to eat.',
     hello: 'Hi, I’m',
     intro: 'What would you like to know about travelling in Türkiye?',
     newChat: 'New chat',
@@ -105,6 +107,7 @@ export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> =
     chatLabel: 'Safe AI conversation',
   },
   de: {
+    museumMeal: 'Such dir zuerst ein Museum aus. Schau dann nach einem Restaurant, das du vom Museum aus bequem zu Fuß erreichst. So bleibt mehr Zeit für die Ausstellung.',
     hello: 'Hallo, ich bin',
     intro: 'Was möchtest du über deine Reise in die Türkei wissen?',
     newChat: 'Neuer Chat',
@@ -152,6 +155,7 @@ export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> =
     chatLabel: 'Chat mit Safe AI',
   },
   fr: {
+    museumMeal: 'Choisissez d’abord le musée qui vous tente, puis cherchez un restaurant à quelques minutes à pied. Vous passerez moins de temps dans les transports.',
     hello: 'Bonjour, je suis',
     intro: 'Que souhaitez-vous savoir sur votre voyage en Turquie ?',
     newChat: 'Nouvelle discussion',
@@ -199,6 +203,7 @@ export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> =
     chatLabel: 'Discussion avec Safe AI',
   },
   es: {
+    museumMeal: 'Elige primero el museo que más te apetezca visitar. Luego busca un restaurante al que puedas llegar a pie desde allí. Así tendrás más tiempo para disfrutar de la visita.',
     hello: 'Hola, soy',
     intro: '¿Qué quieres saber sobre tu viaje a Turquía?',
     newChat: 'Nuevo chat',
@@ -246,6 +251,7 @@ export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> =
     chatLabel: 'Conversación con Safe AI',
   },
   ar: {
+    museumMeal: 'اختر المتحف الذي تود زيارته، ثم ابحث عن مطعم في الحي نفسه يسهل الوصول إليه سيرًا على الأقدام. هكذا تقضي وقتًا أقل في التنقل.',
     hello: 'مرحبًا، أنا',
     intro: 'ما الذي تودّ معرفته عن رحلتك إلى تركيا؟',
     newChat: 'محادثة جديدة',
@@ -293,6 +299,7 @@ export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> =
     chatLabel: 'محادثة مع Safe AI',
   },
   ru: {
+    museumMeal: 'Сначала выберите музей, а затем поищите ресторан, до которого легко дойти пешком. Так у вас останется больше времени на выставку.',
     hello: 'Привет, я',
     intro: 'Что вы хотите узнать о поездке в Турцию?',
     newChat: 'Новый чат',
@@ -340,6 +347,7 @@ export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> =
     chatLabel: 'Чат с Safe AI',
   },
   zh: {
+    museumMeal: '先选好最想去的博物馆，再找一家从博物馆步行就能到的餐厅。出发前看一下参观时间，再决定几点吃饭。',
     hello: '你好，我是',
     intro: '关于土耳其之旅，你想了解什么？',
     newChat: '新对话',

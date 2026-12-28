@@ -14,6 +14,7 @@ export const suggestions = ['taxi', 'transit', 'exchange', 'pharmacy', 'visit', 
 export type GuideTurn = {
   text: string
   visitDetails?: VisitDetail[]
+  museumMeal?: boolean
   topic: SafeTopic | 'ferry' | 'exchange' | 'unknown' | 'private' | 'visit' | 'dining' | 'stay' | 'tours' | 'discover'
   city: string
 }
@@ -65,6 +66,13 @@ export function pageQuestion(value: string, selected = '', pending?: GuideTurn):
   }
   if (!topic || topic === 'nearby' || topic === 'sights') {
     const q = normalizeSearchText(text)
+    // A meal plus a museum is one outing. A search for a restaurant near a
+    // museum, on the other hand, should still go directly to dining.
+    if (/\b(?:muze\w*|museum\w*|museo\w*|musee\w*)\b|музе|متحف|博物馆/.test(q)
+      && /\b(?:yemek|kahvalti|lunch|dinner|meal|eat|essen|mittagessen|abendessen|dejeuner|diner|manger|comer|almorzar|cenar)\b|поесть|пообедать|поужинать|الغداء|العشاء|تناول الطعام|吃(?:饭|午饭|晚饭)|午餐|晚餐/.test(q)
+      && !/\b(?:hotel\w*|otel\w*|taxi|taksi|metro|restaurant\w*|restoran\w*)\b|餐厅|مطعم|ресторан/.test(q)) {
+      return {text, topic:'visit', city, museumMeal:true}
+    }
     if (/\b(?:hotel\w*|otel\w*|konakla\w*|kalabilirim|hostels?|stay|alojamiento|unterkunft|hebergement)\b|отел|гостиниц|فندق|فنادق|酒店|住宿/.test(q)) return {text, topic:'stay', city}
     if (/\b(?:restoran\w*|restaurant\w*|lokanta\w*|yemek|kahvalti|eat|dining|comer|essen|manger)\b|ресторан|поесть|مطعم|مطاعم|餐厅|吃饭/.test(q)) return {text, topic:'dining', city}
     if (/\b(?:turlar\w*|tur|turu|tours?|excursi\w*|fuhrungen|visites? guidees?)\b|экскурс|جولات|جولة|旅行团|一日游/.test(q)) return {text, topic:'tours', city}

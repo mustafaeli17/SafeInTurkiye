@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { pilotHandler, pilotDeadline, pilotHold, type PilotRequest } from '../../server/safeAiPilot.js'
+import { pilotSamples } from './pilotSamples'
 import { searchLanguages } from '../lib/searchLocales'
 import { pilotCopy } from '../data/safeAiPilotCopy'
 
@@ -73,6 +74,7 @@ describe('one supervised owner-only production answer',()=>{
     expect(mock).not.toHaveBeenCalled()
   })
   it.each([{question:'Call 112',language:'en'}, {question:'Deprem oluyor',language:'tr'},
+    {question:'¿Necesito visa para viajar?',language:'es'}, {question:'Do I need an eVisa?',language:'en'},
     {question:'I have chest pain',language:'en'},{question:'email@example.org',language:'en'},
     {question,language:'it'},{question,language:'tr',history:[]},{question:'x'.repeat(301),language:'ar'},
     {question:'t',language:'tr',key:'wrong'},{question:'My passport number is 123456789',language:'en'}])('does not forward private, emergency or extra fields %#',async body=>{
@@ -182,6 +184,19 @@ describe('one supervised owner-only production answer',()=>{
     const {act}=setup({},{generated:output(text,language)})
     const result=await act({...req,body:{question,language}})
     expect(result).toEqual({status:200,body:{language,answer:text,topic:'visit'}})
+  })
+  it.each(pilotSamples)('collapses an exact echo in $lang',async ({lang:language,question,answer:text,topic})=>{
+    const {act,model}=setup({},{generated:output(text+' '+text,language,topic)})
+    const result=await act({...req,body:{question,language}})
+    expect(result).toEqual({status:200,body:{language,answer:text,topic}})
+    expect(model()).toHaveLength(1)
+  })
+  it('does not drop a different second sentence or hide unsafe content in a repeated answer',async()=>{
+    const distinct='Choose a museum close to your hotel. Choose a restaurant near the museum.'
+    const {act}=setup({},{generated:output(distinct)})
+    expect((await act(req)).body).toMatchObject({answer:distinct})
+    const bad=setup({},{generated:output(answer+' '+answer+' The ticket costs €75.')})
+    expect((await bad.act(req)).status).toBe(503)
   })
   it.each(searchLanguages)('labels the guide and the explicit one-shot action in %s',lang=>{
     expect(pilotCopy[lang].consent).toContain('OpenAI')

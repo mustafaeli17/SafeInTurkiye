@@ -29,6 +29,13 @@ function EmergencyCall({ lang }: { lang: SearchLanguage }) {
     <span>{guideCopy[lang].call} <bdi>112</bdi></span></a>
 }
 
+// Keep official links from the reviewed guide even when its prose is replaced.
+export function GuideSource({ lang, topic }: { lang: SearchLanguage; topic: string }) {
+  if (!Object.hasOwn(faqIndex, topic)) return null
+  const source = topic === 'emergency' ? 'https://www.112.gov.tr/' : getGuideRows(lang)[faqIndex[topic as keyof typeof faqIndex]]?.[4]
+  return source ? <a href={source} target="_blank" rel="noopener noreferrer">{guideCopy[lang].source} <ArrowUpRight size={15} aria-hidden="true"/></a> : null
+}
+
 export function GuideAnswer({ lang, topic, city }: { lang: SearchLanguage; topic: SafeTopic; city?: string }) {
   const copy = guideCopy[lang]
   const section = destinations[topic]
@@ -46,7 +53,7 @@ export function GuideAnswer({ lang, topic, city }: { lang: SearchLanguage; topic
     <div className="safe-ai-actions">
       {urgent && <EmergencyCall lang={lang}/>}
       <a href={localizePath(target,lang)}>{copy.tools[section]} <ArrowRight size={16} aria-hidden="true"/></a>
-      {row?.[4] && <a href={topic === 'emergency' ? 'https://www.112.gov.tr/' : row[4]} target="_blank" rel="noopener noreferrer">{copy.source} <ArrowUpRight size={15} aria-hidden="true"/></a>}
+      {row?.[4] && <GuideSource lang={lang} topic={topic}/>}
     </div>
   </article>
 }

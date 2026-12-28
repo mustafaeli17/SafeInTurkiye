@@ -48,6 +48,15 @@ export function Answer({ lang, turn }: { lang: SearchLanguage; turn: GuideTurn }
       </a>
     </>
   }
+  if (topic==='visit' && turn.museumMeal) return <>
+    <p>{copy.museumMeal}</p>
+    <div className="safe-ai-actions">
+      {(['experiences','food'] as const).map(section=>
+        <a key={section} href={localizePath(sectionPath(section)+(city?'?city='+city:''),lang)}>
+          {guideCopy[lang].tools[section]} <ArrowUpRight size={16} aria-hidden="true"/>
+        </a>)}
+    </div>
+  </>
   if (topic === 'visit' || topic === 'dining' || topic === 'stay') {
     const section = ({ visit: 'experiences', dining: 'food', stay: 'stay' } as const)[topic]
     const details = topic === 'visit' ? turn.visitDetails : undefined
@@ -136,6 +145,9 @@ export default function SafeAiPage({ lang, city, initialQuery = '' }: Props) {
   const practical = current?.text ? practicalAnswer(current.text,lang) : undefined
   const trip=current?.topic==='taxi'?safeTaxiTrip(current.text):null
   const numeric=current?.text && safeAiCurrencyQuery(current.text)
+  const dining=current?.topic==='dining' && safeDiningQuery(current.text,current.city)
+  const pilot = pilotBuild && current && !numeric && !trip && !dining && !practical && !needsCity(current)
+    && current.topic !== 'private' && pilotQuestionAllowed(current.text)
   const localReview = import.meta.env.DEV && import.meta.env.MODE === 'safe-ai'
   const place = current?.city || area
   const name = publicCities.find(item => item.slug === place)?.name
@@ -190,7 +202,7 @@ export default function SafeAiPage({ lang, city, initialQuery = '' }: Props) {
         </div>
       </section>
       <SafeAiComposer lang={lang} city={area} onCity={chooseCity} onSend={send}/>
-      <p className="sai-foot"><strong>{pilotCopy[lang].guide}</strong> <span>{copy.disclaimer}</span></p>
+      <p className="sai-foot">{!pilot && <strong>{pilotCopy[lang].guide}</strong>} <span>{copy.disclaimer}</span></p>
       <div aria-live="polite" aria-atomic="true" role="region" aria-label={copy.chatLabel}>
         {current && <div className="sai-turn">
           {current.text && <p className="sai-asked" dir="auto">{current.text}</p>}
@@ -200,7 +212,7 @@ export default function SafeAiPage({ lang, city, initialQuery = '' }: Props) {
               {matched && <p className="sai-trial-note">{trialCopy[lang][3]}</p>}
               {numeric ? <SafeAiCurrency question={current.text} lang={lang}/>
               : trip ? <SafeAiTaxi key={turnNumber} {...trip} lang={lang}/>
-              : current.topic==='dining' && safeDiningQuery(current.text,current.city) ? <SafeAiDining question={current.text} lang={lang}/>
+              : dining ? <SafeAiDining question={current.text} lang={lang}/>
               : practical ? <DirectReply lang={lang} reply={practical} city={practical.city || current.city}/> : needsCity(current) ? <>
                 <p>{copy.whichCity}</p>
                 <div className="sai-cities" role="group" aria-label={copy.city}>
@@ -214,9 +226,10 @@ export default function SafeAiPage({ lang, city, initialQuery = '' }: Props) {
                 {localReview && current.topic === 'unknown' && current.text
                   ? <TrialQuestion key={lang + turnNumber}
                       lang={lang} turn={current} resolve={next => { setCurrent(next); setMatched(true) }}/>
+                  : pilot ? <SafeAiPilotReply key={lang + turnNumber} lang={lang} turn={current}>
+                      <Answer lang={lang} turn={current}/>
+                    </SafeAiPilotReply>
                   : <Answer lang={lang} turn={current}/>}
-                {pilotBuild && current.topic !== 'private' && pilotQuestionAllowed(current.text) &&
-                  <SafeAiPilotReply key={lang + turnNumber} lang={lang} question={current.text} city={current.city}/>}
               </>}
             </div>
           </div>

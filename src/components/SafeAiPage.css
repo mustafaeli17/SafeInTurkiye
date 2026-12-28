@@ -149,8 +149,7 @@
 .sai-trial button svg { flex: none }
 .sai-foot strong { color: #0c539f; font-weight: 650 }
 .sai-direct { overflow-wrap: anywhere }
-.sai-direct .sai-trial-note { font-size: 14px; color: #1056a2; font-weight: 650 }
-.sai-answer .sai-direct:not(:first-child) { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line) }
+.sai-direct .sai-trial-note, .sai-mode { display: block; margin-block: 0 6px; font-size: 14px; color: #1056a2; font-weight: 650 }
 .sai-turn { animation: sai-in .18s ease-out }
 @keyframes sai-in { from { opacity: .5; transform: translateY(3px) } }
 .sai-tours,.sai-discover { background-image: url('../assets/safe-ai/discover.webp'); background-size: 200% 100% }
