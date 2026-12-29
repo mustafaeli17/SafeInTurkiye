@@ -4,6 +4,7 @@ import {getCurrentTaxiTariffs} from '../repositories/tariffRepository'
 import {searchDestinations} from './searchDestinations'
 import {routeFareRange} from './taxiCalculation'
 import {taxiBudgetRange, taxiBudgets} from './taxiBudget'
+import {hasDistrictTariffs} from './taxiOfficialRates'
 import {transitFareAmount, transitRoutes, transitSummary} from './transit'
 import {arrivalAirports, type ArrivalAirport} from './arrivalAirports'
 export {arrivalAirports, arrivalAirportSource, type ArrivalAirport} from './arrivalAirports'
@@ -101,7 +102,7 @@ async function taxiArrival(code:ArrivalAirport, destination:NearbyCenter, signal
   const {distanceKm}=road
   const tariff = tariffs.find(item=>item.city===tariffCity && item.vehicleClass==='YELLOW')
   let fare:ArrivalFare|null = null
-  if (tariff) {
+  if (tariff && !hasDistrictTariffs(tariffCity)) {
     const {amount} = routeFareRange([distanceKm],tariff.openingFare,tariff.perKm,tariff.minimumFare)
     fare = {amount,verified:true,sources:[tariff.sourceUrl],reviewed:tariff.lastVerified.slice(0,10)}
   } else if (priceable) {

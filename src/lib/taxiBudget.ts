@@ -1,8 +1,8 @@
 import { distanceFare } from './taxiCalculation.ts';
-import { currentOfficialTable, officialTaxiTables } from './taxiOfficialRates.ts';
+import { currentOfficialTable, matchesTaxiDistrict, officialTaxiTables, TAXI_RECHECK_DAYS } from './taxiOfficialRates.ts';
 
 type Sample = { opening:number; km:number; minimum:number; after5?:number; districts?:string[] };
-type Budget = { samples:Sample[]; sources:string[]; scope:string; reviewedAt:string };
+type Budget = { samples:Sample[]; sources:string[]; scope:string; reviewedAt:string; requireDistrict?:boolean };
 function sample(opening:number, km:number, minimum:number, districtNames?:string, after5?:number):Sample {
   return { opening, km, minimum, after5, districts:districtNames?.split('|') };
 }
@@ -28,12 +28,7 @@ export const taxiBudgets:Record<string,Budget> = {
     sources:['https://www.ankarataksimetre.com.tr/tarife/',
       'https://www.yeniankara.com.tr/ankara/ankara-taksi-ucretleri-2026-ise-her-gun-taksiyle-gitmek-ayda-kac-tl-tutuyor-189828'],
   },
-  'Antalya': {
-    scope:'Five central districts and fourteen outer districts', reviewedAt:'2026-11-21',
-    samples:[sample(40, 50, 200, 'Muratpaşa|Kepez|Konyaaltı|Döşemealtı|Aksu'),
-      sample(60, 70, 250, 'Gazipaşa|Alanya|Manavgat|Serik|Akseki|Gündoğmuş|İbradı|Korkuteli|Kemer|Kumluca|Elmalı|Finike|Kaş|Demre')],
-    sources:['https://www.antalyakorfez.com/antalyada-taksimetre-tartismasi-mehmet-ali-alkandan-aciklama'],
-  },
+  'Antalya': municipalBudget('Antalya', 'https://www.antalyaekspres.com.tr/taksimetre-ucretleriyle-ilgili-aciklama'),
   'İzmir': municipalBudget('İzmir', 'https://tuhim.izmir.bel.tr/tr/Tasitlar/1'),
   'Muğla': {
     scope:'Province-wide, effective 16 November, includes Bodrum', reviewedAt:'2026-11-21',
@@ -61,9 +56,9 @@ export const taxiBudgets:Record<string,Budget> = {
     sources:['https://www.haber61.net/trabzon/trabzon-da-taksi-ucretleri-zamlandi-iste-yeni-tarife/646317'],
   },
   'Konya': {
-    scope:'Urban metered taxi', reviewedAt:'2026-11-21',
-    samples:[sample(55, 50, 200)],
-    sources:['https://fatihtaksiduragi.com/konya-taksi-ucretleri/'],
+    scope:'Konya Büyükşehir Belediyesi — merkez taksi hesaplayıcısı', reviewedAt:'2026-12-29',
+    requireDistrict:true, samples:[sample(55, 50, 200, 'Meram|Selçuklu|Karatay')],
+    sources:['https://www.konya.bel.tr/taksi/'],
   },
   'Bursa': {
     scope:'City metered taxi; excludes seasonal fixed Uludağ trips', reviewedAt:'2026-11-21',
@@ -83,14 +78,13 @@ export const taxiBudgets:Record<string,Budget> = {
     sources:['https://kayseri.bel.tr/uploads/karar-ozet/report-22-05-2026-14-52.PDF'],
   },
   'Gaziantep': {
-    scope:'Standard metered taxi', reviewedAt:'2026-11-21',
-    samples:[sample(50, 50, 200)],
-    sources:['https://www.gazianteppusula.com/haber/27489973/gaziantepte-taksiye-zam',
-      'https://www.gazianteppostasi.com/news/gaziantep-te-taksi-ucretlerine-zam-gelecek-mi-soforler-odasi-ndan-aciklama-yapildi'],
+    scope:'GESOB — 18.02.2026 / 7 (karar sureti), merkez', reviewedAt:'2026-12-29',
+    requireDistrict:true, samples:[sample(50, 50, 200, 'Şehitkamil|Şahinbey')],
+    sources:['https://referansgazetesicomtr.teimg.com/referansgazetesi-com-tr/uploads/2026/02/whatsapp-image-2026-02-18-at-221731.jpeg'],
   },
 };
 
-export const BUDGET_RECHECK_DAYS = 30;
+export const BUDGET_RECHECK_DAYS = TAXI_RECHECK_DAYS;
 // Tariff review days are local to Türkiye. A 02:00 Istanbul review already belongs
 // to the new day even though the UTC date (and the browser's timezone) may differ.
 export function budgetReviewExpiresAt(reviewedAt:string) {
@@ -118,7 +112,8 @@ export function taxiBudgetRange(city:string, distances:number[], vehicle='YELLOW
 
   // Use only the resolved origin's administrative district. A missing district may still
   // have a useful regional range; no neighbouring province is used to fill a gap.
-  const local = district && budget.samples.find(s => s.districts?.includes(district));
+  const local = budget.samples.find(s => matchesTaxiDistrict(s.districts,district));
+  if (budget.requireDistrict && !local) return null;
   const samples = local ? [local] : budget.samples;
   const fares = samples.flatMap(s => distances.map(km => s.after5 === undefined
     ? distanceFare(km,s.opening,s.km,s.minimum)

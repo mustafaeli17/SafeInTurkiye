@@ -22,6 +22,17 @@ function providers(transit:unknown={routes:[]}) {
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();vi.restoreAllMocks();vi.clearAllMocks()})
 
 describe('hotel arrival airport coverage',()=>{
+  it.each([
+    ['AYT','Antalya',1040], ['KYA','Konya',1060], ['GZT','Gaziantep',null], ['GZP','Antalya',null],
+  ] as const)('checks the actual airport tariff area for %s',async(code,city,expected)=>{
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-29T10:00:00Z'))
+    providers()
+    const stay=hotel(city,city)
+    const result=await loadHotelArrival(code,stay.coordinates,'tr',new AbortController().signal,stay)
+    expect(result.taxi?.distanceKm).toBe(20)
+    if(expected===null) expect(result.taxi?.fare).toBeNull()
+    else expect(result.taxi?.fare).toMatchObject({amount:expected,verified:false})
+  })
   it.each(scenarios)('offers relevant sourced airports for %s', (city,cityName,expected)=>{
     const result=airportOptionsForHotel(hotel(city,cityName))
     expect(new Set(result)).toEqual(new Set(expected))

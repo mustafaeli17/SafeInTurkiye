@@ -11,7 +11,7 @@ const fare = (city:string, km:number[], district?:string) => {
 it.each([
  ['İstanbul',550], ['Ankara',470], ['Antalya',540,'Muratpaşa'], ['Nevşehir',700],
  ['İzmir',580,'Konak'], ['Muğla',780], ['Aydın',610,'Efeler'], ['Denizli',630],
- ['Trabzon',770], ['Bursa',620], ['Konya',560], ['Gaziantep',550],
+ ['Trabzon',770], ['Bursa',620], ['Konya',560,'Meram'], ['Gaziantep',550,'Şahinbey'],
 ] as [string,number,string?][])('%s gives one local standard-taxi estimate for one 10 km route', (city, amount, district) => {
  const result = fare(city,[10],district);
  expect(result).toMatchObject({amount,upper:amount,hasRange:false});
@@ -31,8 +31,8 @@ it('uses only the province and class of the starting point',()=>{
  expect(taxiBudgetRange('Ankara',[10],'BLACK',now)).toBeNull();
 });
 it('uses Gaziantep opening, distance and minimum without arbitrary surcharges',()=>{
- expect(fare('Gaziantep',[1])).toMatchObject({amount:200,upper:200,minimumFare:200});
- expect(fare('Gaziantep',[10,12])).toMatchObject({amount:550,upper:650,hasRange:true});
+ expect(fare('Gaziantep',[1],'Şehitkamil')).toMatchObject({amount:200,upper:200,minimumFare:200});
+ expect(fare('Gaziantep',[10,12],'Şahinbey')).toMatchObject({amount:550,upper:650,hasRange:true});
 });
 it('applies Trabzon distance bands and its short-trip minimum',()=>{
  expect(fare('Trabzon',[5])).toMatchObject({amount:460,upper:460});

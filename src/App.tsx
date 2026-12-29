@@ -880,13 +880,13 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
               </div>
 
               <div className="flex flex-wrap gap-2 px-1 text-xs">
-                {taxiExamples.map(({origin,destination},index)=><button type="button" key={origin.name} disabled={isTaxiRouting || resolvingTaxiAddress}
+                {taxiExamples.map(({origin,destination})=><button type="button" key={origin.code} disabled={isTaxiRouting || resolvingTaxiAddress}
                   className="min-h-10 rounded-full border border-blue-100 bg-white px-3 text-blue-700 hover:bg-sky-50"
                   onClick={()=>{
                     taxiOriginLookupId.current++;setIsTaxiLocating(false);
                     setTaxiOriginText(origin.name);setTaxiOriginCoords(origin);setDetectedTaxiCity(origin.city);
                     setTaxiDestText(destination.name);setTaxiDestCoords(destination);
-                  }}>{index===0?'IST':'ADB'} → {destination.name}</button>)}
+                  }}>{origin.code} → {destination.name}</button>)}
               </div>
               <section className="taxi-result-panel" aria-live="polite">
                 {taxiRouteError && !taxiErrorField && <p role={taxiRouteError === 'unavailable' ? 'status' : 'alert'} className="text-sm text-slate-700 bg-sky-50 rounded-xl p-3">{taxiRouteError === 'unavailable' ? (differentProvinces?intercityText(lang):taxiUnavailableText(lang)) : taxiErrorText(lang, taxiRouteError)}</p>}

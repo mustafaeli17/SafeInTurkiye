@@ -1,6 +1,6 @@
 import { routeFareRange } from '../lib/taxiCalculation'
 import { taxiBudgetRange } from '../lib/taxiBudget'
-import { officialTaxiRate } from '../lib/taxiOfficialRates'
+import { hasDistrictTariffs, officialTaxiRate } from '../lib/taxiOfficialRates'
 import type { TaxiTariffRecord } from '../repositories/tariffRepository'
 
 type Point={lat:number;lng:number;city:string;district?:string}
@@ -17,7 +17,8 @@ export function priceTaxiTrip(city:string,destinationCity:string,vehicle:string,
   const cms=tariffs.find(t=>t.city===city && t.vehicleClass===vehicle)
   // Prefer a newer verified local decision to an older CMS snapshot. A generic
   // province-wide row must never override a district-specific municipal table.
-  const meter=city==='İzmir'?official:cms && (!official||cms.effectiveFrom>official.effectiveFrom)?cms:official??cms
+  const regional=hasDistrictTariffs(city)
+  const meter=regional?official:cms && (!official||cms.effectiveFrom>official.effectiveFrom)?cms:official??cms
   if(!meter){
     const sample=taxiBudgetRange(city,distances,vehicle,now,district)
     return sample?{...sample,verified:false,waitMinutes:0}:null
@@ -30,7 +31,7 @@ export function priceTaxiTrip(city:string,destinationCity:string,vehicle:string,
   const upper=round(Math.max(minimumFare,openingFare+Math.max(...distances)*perKm+waitMinutes*waitingFare/60))
   return {amount:range.amount,upper,hasRange:upper-range.amount>=1,minimumFare,waitMinutes,meter,
     verified:true,sourceUrls:[meter.sourceUrl],
-    source:[city,city==='İzmir'&&district,meter.sourceName,meter.effectiveFrom].filter(Boolean).join(' · ')}
+    source:[city,regional&&district,meter.sourceName,meter.effectiveFrom].filter(Boolean).join(' · ')}
 }
 
 type Road={distance:number;duration:number;geometry?:{coordinates?:[number,number][]}}

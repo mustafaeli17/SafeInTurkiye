@@ -7,9 +7,9 @@ import { hasPrivateData, localTopic } from './safeGuide'
 export type SafeTaxiPoint = { name: string; city: string; district?: string; lat: number; lng: number }
 type Trip = { origin: SafeTaxiPoint; destination: SafeTaxiPoint }
 
-function airport(code: ArrivalAirport): SafeTaxiPoint {
+function airport(code: ArrivalAirport) {
   const { name, tariffCity: city, district, point } = arrivalAirports[code]
-  return { name: code === 'IST' ? name : name + ' Havalimanı', city, district, ...point }
+  return { code, name: code === 'IST' ? name : name + ' Havalimanı', city, district, ...point }
 }
 function station(id: GuideStation['id'], district: string): SafeTaxiPoint {
   const { name, lat, lng } = guideStations.find(item => item.id === id)!
@@ -22,9 +22,13 @@ const adb = airport('ADB')
 const sultanahmet = station('sultanahmet', 'Fatih')
 // Konak Square, clock tower: https://mapcarta.com/32123936
 const konak = { name: 'Konak Meydanı', city: 'İzmir', district: 'Konak', lat: 38.41885, lng: 27.12872 }
-export const taxiExamples: Trip[] = [
+const ayt = airport('AYT')
+// Hadrian's Gate, Kaleiçi: https://www.openstreetmap.org/way/91728341
+const kaleici = { name:'Kaleiçi (Hadrian Kapısı)', city:'Antalya', district:'Muratpaşa', lat:36.88527, lng:30.70855 }
+export const taxiExamples = [
   { origin: ist, destination: sultanahmet },
   { origin: adb, destination: konak },
+  { origin: ayt, destination: kaleici },
 ]
 
 const places: [SafeTaxiPoint, RegExp][] = [
@@ -47,9 +51,8 @@ const places: [SafeTaxiPoint, RegExp][] = [
   [airport('ESB'), /esb|(?:ankara )?esenboga(?: havalimani| airport)?|ankara airport/],
   // Kızılay: https://mapcarta.com/28200394
   [{name:'Kızılay', city:'Ankara', district:'Çankaya', lat:39.92155, lng:32.85172}, /kizilay/],
-  [airport('AYT'), /ayt|antalya (?:havalimani|airport)/],
-  // Hadrian's Gate, Kaleiçi: https://www.openstreetmap.org/way/91728341
-  [{name:'Kaleiçi (Hadrian Kapısı)', city:'Antalya', district:'Muratpaşa', lat:36.88527, lng:30.70855}, /kaleici|hadrian kapisi|hadrians gate/],
+  [ayt, /ayt|antalya (?:havalimani|airport)/],
+  [kaleici, /kaleici|hadrian kapisi|hadrians gate/],
   [airport('BJV'), /bjv|(?:milas )?bodrum (?:havalimani|airport)/],
   [{name:'Bodrum Merkez', city:'Muğla', district:'Bodrum', ...searchDestinations.Bodrum}, /bodrum(?: merkez[ie]?| center)?/],
 ]

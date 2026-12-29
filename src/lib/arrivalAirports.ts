@@ -20,7 +20,7 @@ export const arrivalAirports = {
   DNZ:airport('Denizli Çardak','Denizli',37.7742715,29.6914804,dhmi('Cardak'),'DHMİ',osm(5899218143)),
   YEI:airport('Bursa Yenişehir','Bursa',40.2567773,29.5436959,dhmi('Yenisehir'),'DHMİ',osm(10825362647)),
   GZT:airport('Gaziantep','Gaziantep',36.9432164,37.4769639,dhmi('Gaziantep'),'DHMİ',osm(11812687553)),
-  KYA:airport('Konya','Konya',37.9852645,32.5771199,dhmi('Konya'),'DHMİ',osm(3251365492)),
+  KYA:airport('Konya','Konya',37.9852645,32.5771199,dhmi('Konya'),'DHMİ',osm(3251365492),'Selçuklu'),
   TZX:airport('Trabzon','Trabzon',40.9933651,39.7852477,dhmi('Trabzon'),'DHMİ',osm(8457391242)),
 }
 export type ArrivalAirport = keyof typeof arrivalAirports

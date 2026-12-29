@@ -4,7 +4,8 @@ import { safeTaxiTrip, taxiExamples } from '../services/safeTaxiPlaces'
 
 describe('known taxi reference points', () => {
   it('uses the existing landside passenger points and Turkish tariff provinces', () => {
-    expect(taxiExamples).toHaveLength(2)
+    expect(taxiExamples).toHaveLength(3)
+    expect(taxiExamples[2]).toEqual(safeTaxiTrip('AYT → Kaleiçi'))
     expect(taxiExamples[0].origin).toMatchObject({ ...arrivalAirports.IST.point, city: 'İstanbul' })
     expect(taxiExamples[1].origin).toMatchObject({ ...arrivalAirports.ADB.point, city: 'İzmir', district: 'Gaziemir' })
     expect(taxiExamples[1].destination).toMatchObject({ city: 'İzmir', district: 'Konak' })
