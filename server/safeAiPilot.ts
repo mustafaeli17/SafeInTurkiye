@@ -34,7 +34,7 @@ function parse(body:unknown):Question|null {
 const voice:Record<SearchLanguage,string> = {
   tr:'Samimi bir dille sen diye hitap et. Örnek: Önce görmek istediğin müzeyi seç. Öğle yemeği için de müzeye yakın bir yer bulursan yolda vakit kaybetmezsin.',
   en:'Write like a helpful local. Use everyday words and contractions when natural.',
-  de:'Sprich den Gast mit „du“ an. Schreib freundlich, konkret und ohne Amtsdeutsch.',
+  de:'Sprich den Gast mit „du“ an. Bei später Ankunft: Ankunftszeit mitteilen, späten Check-in und Schlüsselübergabe klären. Keine Angaben zu Öffnungszeiten.',
   fr:'Vouvoyez la personne avec naturel. Préférez des phrases courtes et des verbes concrets.',
   es:'Habla de tú en un español cercano y sencillo. Evita las traducciones literales.',
   ar:'اكتب بالعربية الفصحى المبسطة وبأسلوب ودود ومباشر، وتجنب الترجمة الحرفية.',
@@ -57,6 +57,7 @@ function prompt(input:Question) {
       'Taxi estimates use origin and destination. Traffic, waiting and tolls can change the total. For public transport pick origin, destination and departure time and check operator notices.',
       'The exchange converter is indicative. Ask for the net amount after fees. Nearby supports a city or area without GPS. A pharmacy search does not establish opening hours.',
       'Activities and city guides help plan visits. Group places by area to reduce backtracking. Hotels provide discovery and contact, not booking. Restaurant requests require confirmation. Tours are booked on the partner site.',
+      'For public transit compare routes with fewer transfers. For tours mention checking hotel pickup or meeting point. A café search near a hotel is nearby, not stay. Do not promise follow-up services.',
       'Plain text only. No numbers, URL, contact info, code, markdown, emergency, medical, legal, personal safety or financial advice. For those or unrelated topics set topic to unsupported and answer empty.',
     ].join(' '),
     input:JSON.stringify(input),
@@ -69,10 +70,13 @@ function prompt(input:Question) {
   return body
 }
 
-async function parseResponse(res:Response,lang:SearchLanguage):Promise<{answer:PilotAnswer;inputTokens:number;outputTokens:number}|null>{
+// A verified completion can consume credit even when the answer is unsuitable.
+// Never infer usage from a timeout, a partial response or malformed metadata.
+async function parseResponse(res:Response,lang:SearchLanguage):Promise<{answer:PilotAnswer|null;inputTokens:number;outputTokens:number}|null>{
   if(!res.ok) return null
   const json=await res.json()
   if(json?.status!=='completed'||json.error||json.incomplete_details||!Array.isArray(json.output))return null
+  if(typeof json.model!=='string' || (json.model!==model && !/^gpt-5\.4-nano-\d{4}-\d{2}-\d{2}$/.test(json.model)))return null
   const usage=json.usage
   if(!Number.isSafeInteger(usage?.input_tokens)||usage.input_tokens<=0||usage.input_tokens>maxInput||
     !Number.isSafeInteger(usage.output_tokens)||usage.output_tokens<=0||usage.output_tokens>maxOutput)return null
@@ -80,7 +84,12 @@ async function parseResponse(res:Response,lang:SearchLanguage):Promise<{answer:P
   const m=messages[0]
   if(messages.length!==1||m?.role!=='assistant'||m.type!=='message'||m.status!=='completed'||!Array.isArray(m.content)
     ||m.content.length!==1||m.content[0]?.type!=='output_text'||typeof m.content[0].text!=='string')return null
-  const data=JSON.parse(m.content[0].text)
+  return {answer:validatedAnswer(m.content[0].text,lang),inputTokens:usage.input_tokens,outputTokens:usage.output_tokens}
+}
+
+function validatedAnswer(raw:string,lang:SearchLanguage):PilotAnswer|null {
+  let data
+  try {data=JSON.parse(raw)} catch {return null}
   if(!data || Object.keys(data).length!==3 || data.language!==lang || !pilotTopics.includes(data.topic)
     || !safePilotText(data.answer,lang))return null
   // Validate the entire reply before collapsing an exact repeated paragraph.
@@ -89,7 +98,7 @@ async function parseResponse(res:Response,lang:SearchLanguage):Promise<{answer:P
   const answer=Number.isInteger(half) && text[half]===' ' && text.slice(0,half)===text.slice(half+1)
     ? text.slice(0,half) : text
   if(answer!==text && !safePilotText(answer,lang))return null
-  return {answer:{answer,language:lang,topic:data.topic},inputTokens:usage.input_tokens,outputTokens:usage.output_tokens}
+  return {answer,language:lang,topic:data.topic}
 }
 
 function siteAllowed(req:PilotRequest,env:Env) {
@@ -164,11 +173,12 @@ export function pilotHandler(env:Env, request:typeof fetch, now:()=>number=Date.
       const res=await request(provider,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',
         'OpenAI-Organization':org,'OpenAI-Project':project},body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)})
       const parsed=await parseResponse(res,input.language)
-      // No automatic retries. A lost or rejected response leaves the hold
-      // outstanding, preventing further model calls across all instances.
+      // No retries. Ambiguous usage stays pending. A rejected text is never
+      // returned to the browser or written to the ledger.
       if(!parsed||!await confirmed('finish',{
         p_dispatch,p_input_tokens:parsed.inputTokens,p_output_tokens:parsed.outputTokens,
-      }))return deny(503)
+        p_outcome:parsed.answer?'accepted':'content_rejected',
+      })||!parsed.answer)return deny(503)
       return {status:200,body:parsed.answer}
     } catch {return deny(503)}
   }

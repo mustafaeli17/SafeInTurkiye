@@ -25,6 +25,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
   `)
   await db.exec(await readFile('supabase/migrations/20261228212848_safe_ai_owner_trial_meter.sql', 'utf8'))
+  await db.exec(await readFile('supabase/migrations/20261229000100_safe_ai_usage_outcomes.sql', 'utf8'))
   const { rows } = await db.query<{ sql: string }>(
     'select pg_get_functiondef($1::regprocedure) as sql', [rpc],
   )
@@ -105,12 +106,12 @@ it('binds two simulated function workers to one real SQL hold without storing th
       return Response.json(await reserve(body.p_owner,body.p_cost_micro_usd,body.p_org,body.p_project,body.p_key_fingerprint,body.p_dispatch))
     }
     if(String(url).endsWith('/rpc/finish_safe_ai_pilot')){
-      return Response.json(await finish(body.p_dispatch,body.p_input_tokens,body.p_output_tokens))
+      return Response.json(await finish(body.p_dispatch,body.p_input_tokens,body.p_output_tokens,body.p_outcome))
     }
     expect(url).toBe('https://api.openai.com/v1/responses')
     expect(JSON.parse(body.input)).toEqual(input)
     dispatches++
-    return Response.json({status:'completed',usage:{input_tokens:300,output_tokens:55},
+    return Response.json({model:'gpt-5.4-nano',status:'completed',usage:{input_tokens:300,output_tokens:55},
       output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(reply)}]}]})
   }
   const results=await Promise.all([1,2].map(()=>pilotHandler(env,transport,()=>Date.parse(at))(request)))
@@ -236,8 +237,8 @@ it('requires the approved owner and exact full hold, without spending a slot on 
   expect(await reserve()).toBe(true)
 })
 
-async function finish(dispatch:string, input=500, output=64) {
-  const {rows}=await db.query<{ok:boolean}>('select public.finish_safe_ai_pilot($1,$2,$3) as ok',[dispatch,input,output])
+async function finish(dispatch:string, input=500, output=64, outcome='accepted') {
+  const {rows}=await db.query<{ok:boolean}>('select public.finish_safe_ai_pilot($1,$2,$3,$4) as ok',[dispatch,input,output,outcome])
   return rows[0].ok
 }
 
@@ -260,6 +261,39 @@ it('blocks all workers after an ambiguous provider outcome, even after the coold
   expect(await finish(randomUUID())).toBe(false)
   expect(await finish(id,16385)).toBe(false)
   expect(await finish(id,300,257)).toBe(false)
+  expect(await reserve()).toBe(false)
+})
+
+it('distinguishes content rejection from missing usage without refunds or reclassification',async()=>{
+  await batch()
+  const id=randomUUID()
+  expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+  expect(await finish(id,410,67,'unknown')).toBe(false)
+  expect(await finish(id,410,67,'content_rejected')).toBe(true)
+  expect(await finish(id)).toBe(false)
+  expect(await reserve()).toBe(false)
+  await advance()
+  expect(await reserve()).toBe(true)
+  const {rows}=await db.query('select h.slot,r.outcome,r.input_tokens from safe_ai_private.pilot_hold h left join safe_ai_private.pilot_receipt r using(dispatch_id) order by slot')
+  expect(rows).toEqual([{slot:1,outcome:'content_rejected',input_tokens:410},{slot:2,outcome:null,input_tokens:null}])
+})
+it('keeps owner-only usage reconciliation separate and disallows app writes or fake receipts',async()=>{
+  const {rows}=await db.query(`select has_table_privilege('service_role','safe_ai_private.pilot_reconciliation','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') as can_change`)
+  expect(rows).toEqual([{can_change:false}])
+  await batch()
+  const id=randomUUID()
+  expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+  await advance()
+  expect(await reserve()).toBe(false)
+  await db.exec('reset role')
+  await db.query("insert into safe_ai_private.pilot_reconciliation(dispatch_id, reviewed_at) values ($1, $2)",[id,at])
+  await db.exec('set local role service_role')
+  expect(await reserve()).toBe(false)
+  expect(await finish(id)).toBe(false)
+  await db.exec(`reset role;update safe_ai_private.pilot_reconciliation set reviewed_at=reviewed_at-interval '1 second';set local role service_role`)
+  expect(await reserve()).toBe(true)
+  expect((await db.query('select count(*)::int as n from safe_ai_private.pilot_receipt')).rows).toEqual([{n:0}])
+  await advance()
   expect(await reserve()).toBe(false)
 })
 
@@ -312,6 +346,37 @@ it('counts eight distinct successful dispatches globally with no refunds, replay
   expect(await reserve()).toBe(false)
   const {rows}=await db.query('select sum(micro_usd)::int as capped from safe_ai_private.pilot_hold')
   expect(rows).toEqual([{capped:40000}])
+})
+
+it('retains the full cost of a historical loss and stops at eight across mixed outcomes', async()=>{
+  await batch()
+  for(let i=1;i<=8;i++){
+    const id=randomUUID()
+    expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+    if(i===3){
+      await db.exec('reset role')
+      await db.query("insert into safe_ai_private.pilot_reconciliation(dispatch_id,reviewed_at) values ($1,$2::timestamptz-interval '1 second')",[id,at])
+      await db.exec('set local role service_role')
+    }else{
+      expect(await finish(id,450,50,i===5?'content_rejected':'accepted')).toBe(true)
+    }
+    await advance()
+  }
+  expect(await reserve()).toBe(false)
+  const {rows}=await db.query(await readFile('docs/safe-ai/pilot-quota.sql','utf8'))
+  expect(rows).toMatchObject([{attempts:8,accepted:6,content_rejected:1,unverified_at_full_cap:1,pending:0,reserved_micro_usd:40000}])
+})
+it('never accepts a new unacknowledged hold as the historic incident',async()=>{
+  await batch()
+  const id=randomUUID()
+  expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+  await db.exec(`reset role; update safe_ai_private.pilot_hold set reserved_at='2026-12-29T00:01:00Z';`)
+  await db.query("insert into safe_ai_private.pilot_reconciliation(dispatch_id,reviewed_at) values ($1,'2026-12-29T00:02:00Z')",[id])
+  const {rows}=await db.query(`update safe_ai_private.pilot_proof set verified_at='2026-12-29T00:03:00Z', proof_expires_at='2026-12-29T00:03:15Z' returning verified_at`)
+  expect(rows).toHaveLength(1)
+  await db.exec(definition.replace('pg_catalog.clock_timestamp()', "timestamptz '2026-12-29T00:03:00Z'"))
+  await db.exec('set local role service_role')
+  expect(await reserve()).toBe(false)
 })
 
 it.each(['approved_calls=9,approved_micro_usd=45000','free_credit_micro_usd=39999',

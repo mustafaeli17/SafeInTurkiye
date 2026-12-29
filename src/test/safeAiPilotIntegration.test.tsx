@@ -29,7 +29,7 @@ it('exercises the owner client, API authorization, generated text, fixed URL and
     if(url.endsWith('/rpc/reserve_safe_ai_pilot'))return Response.json(true)
     expect(url).toBe('https://api.openai.com/v1/responses')
     expect(JSON.parse(JSON.parse(String(init.body)).input)).toEqual({question,language:lang})
-    return Response.json({status:'completed',usage:{input_tokens:460,output_tokens:45},
+    return Response.json({model:'gpt-5.4-nano',status:'completed',usage:{input_tokens:460,output_tokens:45},
       output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',
         text:JSON.stringify({answer,language:lang,topic:'visit'})}]}]})
   })

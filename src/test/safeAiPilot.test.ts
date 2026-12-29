@@ -20,7 +20,7 @@ const headers = { host, origin:'https://'+host, authorization:'Bearer fake.user.
   'content-type':'application/json', 'x-safe-ai-consent':'one-question' }
 const req: PilotRequest = {method:'POST', headers, body:{question, language:'en'}}
 function output(text=answer, language='en',topic='visit') {
-  return { status:'completed',output:[{ type:'message',role:'assistant',status:'completed',
+  return { model:'gpt-5.4-nano-2026-03-17',status:'completed',output:[{ type:'message',role:'assistant',status:'completed',
     content:[{type:'output_text',text:JSON.stringify({answer:text,language,topic})}]}],
     usage:{input_tokens:816,output_tokens:42} }
 }
@@ -118,7 +118,7 @@ describe('one supervised owner-only production answer',()=>{
     expect(model()).toHaveLength(1)
     const hold=JSON.parse(String(holds()[0][1]?.body))
     expect(JSON.parse(String(mock.mock.calls.at(-1)?.[1]?.body))).toEqual({
-      p_dispatch:hold.p_dispatch,p_input_tokens:816,p_output_tokens:42,
+      p_dispatch:hold.p_dispatch,p_input_tokens:816,p_output_tokens:42,p_outcome:'accepted',
     })
   })
   it('sends only this question and language after a full atomic hold, without sharing either token', async()=>{
@@ -149,6 +149,31 @@ describe('one supervised owner-only production answer',()=>{
   it.each([429,401,500])('never retries or discloses a provider failure %i',async error=>{
     const {act,model}=setup({},{error})
     expect(await act(req)).toEqual({status:503,body:{enabled:false}})
+    expect(model()).toHaveLength(1)
+  })
+  it('records a bounded, completed use even if the answer cannot be shown',async()=>{
+    const {act,model,mock}=setup({},{generated:output('Die Rezeption ist geöffnet.','de','stay')})
+    const result=await act({...req,body:{language:'de',question:'Ich reise spät in Antalya an. Was sollte ich klären?'}})
+    expect(result).toEqual({status:503,body:{enabled:false}})
+    expect(model()).toHaveLength(1)
+    const writes=mock.mock.calls.filter(([url])=>url.endsWith('/rpc/finish_safe_ai_pilot'))
+    expect(writes).toHaveLength(1)
+    expect(JSON.parse(String(writes[0][1]?.body))).toEqual({
+      p_dispatch:expect.any(String),p_input_tokens:816,p_output_tokens:42,p_outcome:'content_rejected',
+    })
+  })
+  it.each([{...output(),status:'incomplete'}, {...output(),usage:null}, {...output(),output:[]},
+    {...output(),usage:{input_tokens:1000,output_tokens:257}}, {...output(),model:'other-model'}])(
+    'does not acknowledge unverified usage or an invalid envelope %#',async generated=>{
+      const {act,mock}=setup({},{generated})
+      expect((await act(req)).status).toBe(503)
+      expect(mock.mock.calls.some(([url])=>url.endsWith('/rpc/finish_safe_ai_pilot'))).toBe(false)
+    })
+  it('accepts a safe German late-arrival check without making an opening-hours claim',async()=>{
+    const text='Frag vorab, ob die Rezeption bei deiner Ankunft noch geöffnet ist. Klär auch die Schlüsselübergabe.'
+    const {act,model}=setup({},{generated:output(text,'de','stay')})
+    const result=await act({...req,body:{language:'de',question:pilotSamples.find(s=>s.lang==='de')!.question}})
+    expect(result).toEqual({status:200,body:{answer:text,language:'de',topic:'stay'}})
     expect(model()).toHaveLength(1)
   })
   it.each([output('The ticket costs €70.'),output('Go to https://untrusted.test'),output('<b>yes</b>'),
