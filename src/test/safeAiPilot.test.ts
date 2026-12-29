@@ -153,6 +153,16 @@ describe('one supervised owner-only production answer',()=>{
     expect(init.redirect).toBe('error')
     expect(JSON.stringify(result)).not.toContain('fake')
   })
+  it('keeps short English itineraries qualitative and does not retry an invented walking time',async()=>{
+    const sample=pilotSamples.find(s=>s.lang==='en')!
+    const {act,model}=setup({},{generated:output('Choose a museum and a café within a 10-minute walk of each other.')})
+    const result=await act({...req,body:{language:sample.lang,question:sample.question}})
+    expect(result.status).toBe(503)
+    expect(model()).toHaveLength(1)
+    const instructions=JSON.parse(String(model()[0][1]?.body)).instructions
+    expect(instructions).toContain('without giving times or distances')
+    expect(instructions).not.toContain(sample.question)
+  })
   it('limits requests before authentication and concurrent owner requests before a second hold',async()=>{
     const {act,model,mock,holds}=setup()
     const attempts=await Promise.all(Array.from({length:36},()=>act(req)))

@@ -33,7 +33,7 @@ function parse(body:unknown):Question|null {
 // Local tone examples are style guidance, never visitor history or a second answer.
 const voice:Record<SearchLanguage,string> = {
   tr:'Gündelik Türkçeyle sen diye hitap et. İki kısa cümlede, arkadaşına anlatır gibi somut bir öneri ver ve neden işine yarayacağını söyle. İngilizce terim, menü adı veya birebir çeviri kullanma.',
-  en:'Write like a helpful local. Use everyday words and contractions when natural.',
+  en:'Write like a helpful local in two short sentences, under thirty-five words total. Start with a concrete action. For an itinerary, explain what to do first and what to pair nearby, without giving times or distances. Omit named venues and follow-up offers.',
   de:'Sprich den Gast mit „du“ an. Beispiel: Sag dem Hotel, wann du ankommst. Frag vorab, wie du bei einer späten Ankunft deinen Schlüssel bekommst. Keine Notausgänge oder Öffnungszeiten erfinden.',
   fr:'Vouvoyez la personne avec naturel. Préférez des phrases courtes et des verbes concrets.',
   es:'Habla de tú en un español cercano y sencillo. Evita las traducciones literales.',
