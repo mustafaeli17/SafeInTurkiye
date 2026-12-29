@@ -94,7 +94,7 @@ export function Answer({ lang, turn }: { lang: SearchLanguage; turn: GuideTurn }
   return <>{localTransport && <p>{localTransport}</p>}<GuideAnswer lang={lang} topic={topic} city={city}/></>
 }
 
-type Props = { lang: SearchLanguage; city?: string; initialQuery?: string }
+type Props = { lang: SearchLanguage; city?: string; initialQuery?: string; allowPilot?: boolean }
 
 function TrialQuestion({ lang, turn, resolve }: {
   lang: SearchLanguage; turn: GuideTurn; resolve: (turn: GuideTurn) => void
@@ -137,7 +137,7 @@ function TrialQuestion({ lang, turn, resolve }: {
     status === 'budget_blocked' ? guideOnlyNotice[lang] : guideCopy[lang][status]}</p>
 }
 
-export default function SafeAiPage({ lang, city, initialQuery = '' }: Props) {
+export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot = false }: Props) {
   const copy = safeAiPageCopy[lang]
   const [located, setLocated] = useState('')
   const [current, setCurrent] = useState<GuideTurn | undefined>(() =>
@@ -150,7 +150,7 @@ export default function SafeAiPage({ lang, city, initialQuery = '' }: Props) {
   const trip=current?.topic==='taxi'?safeTaxiTrip(current.text):null
   const numeric=current?.text && safeAiCurrencyQuery(current.text)
   const dining=current?.topic==='dining' && safeDiningQuery(current.text,current.city)
-  const pilot = pilotBuild && current && !numeric && !trip && !dining && !practical && !needsCity(current)
+  const pilot = allowPilot && pilotBuild && current && !numeric && !trip && !dining && !practical && !needsCity(current)
     && current.topic !== 'private' && pilotQuestionAllowed(current.text)
   const localReview = import.meta.env.DEV && import.meta.env.MODE === 'safe-ai'
   const place = current?.city || area

@@ -84,7 +84,7 @@ try{
    const dir='dist'+(localized==='/'?'':localized);
    await mkdir(dir,{recursive:true});await writeFile(dir+'/index.html',html);locations.push(url);
    if(path==='/guides' && renderer.config.env.VITE_SAFE_AI_PILOT==='true'){
-    // Direct requests start with the public guide. Only the authenticated app can switch the UI.
+    // The shared alias and the indexed guide render the same public content.
     const pilotDir='dist'+localizePath('/safe-ai',lang);
     await mkdir(pilotDir,{recursive:true});
     await writeFile(pilotDir+'/index.html',html.replace('</head>','<meta id="pilot-robots" name="robots" content="noindex"></head>'));

@@ -5,14 +5,14 @@ export function sectionFromPath(path:string,pilotBuild=false):Section|undefined 
  if((localGuide || pilotBuild) && /^\/safe-ai\/?$/.test(path))return 'assistant';
  return (Object.keys(routes) as Section[]).find(key=>routes[key].path===path.replace(/\/$/,''));
 }
-export function sectionPath(section:string,ownerAccess=false):string {
- if((localGuide || ownerAccess) && section==='assistant')return '/safe-ai';
+export function sectionPath(section:string,showSafeAi=false):string {
+ if((localGuide || showSafeAi) && section==='assistant')return '/safe-ai';
  return routes[section as Section]?.path??'/';
 }
 /** Call only on guide routes. Drop URL questions and preserve only a previously resolved city slug. */
-export function pilotGuidePath(path:string,access:boolean|null,citySlug?:string) {
- if(access===null || (!access && path.replace(/\/$/,'')===routes.assistant.path))return;
- return sectionPath('assistant',access)+(citySlug?'?city='+encodeURIComponent(citySlug):'');
+export function pilotGuidePath(path:string,citySlug?:string) {
+ const guide=path.replace(/\/$/,'')===routes.assistant.path ? routes.assistant.path : '/safe-ai';
+ return guide+(citySlug?'?city='+encodeURIComponent(citySlug):'');
 }
 export function transferIntent(query:string):boolean {
  return /transfer|traslado|transfert|трансфер|ترانسفير|نقل.*مطار|接机|送机|机场接送|havalimanı.*transfer/i.test(query);

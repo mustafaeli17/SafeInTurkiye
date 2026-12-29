@@ -60,3 +60,12 @@ it('exercises the owner client, API authorization, generated text, fixed URL and
   expect(await requestPilotAnswer(question,lang,new AbortController().signal)).toBeNull()
   expect(provider.mock.calls.filter(([url])=>url.includes('openai.com'))).toHaveLength(1)
 })
+
+it('keeps an enabled account in guide mode when no model call is allowed',async()=>{
+  vi.resetModules()
+  vi.stubEnv('VITE_SAFE_AI_PILOT','true')
+  identity.mockResolvedValue({data:{session:{access_token:'fake.test.token'}}})
+  vi.stubGlobal('fetch',async()=>Response.json({enabled:true,canRequest:false}))
+  const {canUseSafeAiPilot}=await import('../services/safeAiPilot')
+  expect(await canUseSafeAiPilot()).toBe(false)
+})

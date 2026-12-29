@@ -26,6 +26,7 @@ beforeAll(async () => {
   `)
   await db.exec(await readFile('supabase/migrations/20261228212848_safe_ai_owner_trial_meter.sql', 'utf8'))
   await db.exec(await readFile('supabase/migrations/20261229000726_safe_ai_usage_outcomes.sql', 'utf8'))
+  await db.exec(await readFile('supabase/migrations/20261229003819_safe_ai_owner_four_rechecks.sql', 'utf8'))
   const { rows } = await db.query<{ sql: string }>(
     'select pg_get_functiondef($1::regprocedure) as sql', [rpc],
   )
@@ -365,6 +366,44 @@ it('retains the full cost of a historical loss and stops at eight across mixed o
   expect(await reserve()).toBe(false)
   const {rows}=await db.query(await readFile('docs/safe-ai/pilot-quota.sql','utf8'))
   expect(rows).toMatchObject([{attempts:8,accepted:6,content_rejected:1,unverified_at_full_cap:1,pending:0,reserved_micro_usd:40000}])
+})
+it('rechecks four languages one at a time without increasing the key cap or resetting old holds',async()=>{
+  await batch()
+  for(let n=1;n<=8;n++){
+    const id=randomUUID()
+    expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+    if(n===3){
+      await db.exec('reset role')
+      await db.query("insert into safe_ai_private.pilot_reconciliation(dispatch_id,reviewed_at) values ($1,$2::timestamptz-interval '1 second')",[id,at])
+      await db.exec('set local role service_role')
+    }else expect(await finish(id)).toBe(true)
+    await advance()
+  }
+  const approve=async(n:number,cap=5000)=>{
+    await db.exec('reset role')
+    await db.query('update safe_ai_private.pilot_proof set approved_calls=$1, approved_micro_usd=$2, provider_key_hard_cap_micro_usd=$3',[n,n*5000,cap])
+    await db.exec('set local role service_role')
+  }
+  expect(await reserve()).toBe(false)
+  await approve(12,20000)
+  expect(await reserve()).toBe(false)
+  for(let n=9;n<=12;n++){
+    for(const cap of [4999,40001]){
+      await approve(n,cap)
+      expect(await reserve()).toBe(false)
+    }
+    await approve(n)
+    expect(await reserve(other)).toBe(false)
+    const id=randomUUID()
+    expect(await reserve(owner,5000,org,project,digest,id)).toBe(true)
+    expect(await finish(id)).toBe(true)
+    await advance()
+    expect(await reserve()).toBe(false)
+  }
+  await approve(13)
+  expect(await reserve()).toBe(false)
+  expect((await db.query(await readFile('docs/safe-ai/pilot-quota.sql','utf8'))).rows)
+    .toMatchObject([{attempts:12,accepted:11,unverified_at_full_cap:1,pending:0,reserved_micro_usd:60000}])
 })
 it('never accepts a new unacknowledged hold as the historic incident',async()=>{
   await batch()

@@ -28,7 +28,7 @@ export async function pilotAccess(signal = AbortSignal.timeout(9000)) {
 }
 
 export async function canUseSafeAiPilot(): Promise<boolean> {
-  return (await pilotAccess()).enabled
+  return (await pilotAccess()).canRequest
 }
 
 export async function requestPilotAnswer(question:string,language:SearchLanguage,signal:AbortSignal):Promise<PilotAnswer|null>{

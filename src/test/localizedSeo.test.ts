@@ -1,9 +1,17 @@
-import {it,expect} from 'vitest';
+import {afterAll,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {searchLanguages,localizePath} from '../lib/searchLocales';
 import {searchPagePaths,searchPage,searchPageSchema} from '../lib/searchPages';
 import {publicCities,cityPath} from '../lib/publicRoutes';
 const htmlCache=new Map<string,string>();
+// The build and tests may run in separate shells. Use the built module set
+// when no explicit flag is supplied, independently of the HTML under test.
+if (process.env.VITE_SAFE_AI_PILOT === undefined) {
+ const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json','utf8'));
+ const guideBuild = 'src/components/SafeAiPage.tsx' in manifest;
+ vi.stubEnv('VITE_SAFE_AI_PILOT',String(guideBuild));
+}
+afterAll(()=>vi.unstubAllEnvs());
 const read=(path:string)=>{let html=htmlCache.get(path);if(!html){html=readFileSync(`dist${path}/index.html`,'utf8');htmlCache.set(path,html);}return html;};
 it('every public page has eight genuine translated variants with reciprocal alternates',()=>{
  expect(searchPagePaths).toHaveLength(27);

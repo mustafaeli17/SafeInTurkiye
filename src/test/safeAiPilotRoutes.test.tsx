@@ -6,7 +6,7 @@ import { pilotGuidePath, sectionFromPath, sectionPath } from '../lib/sectionNavi
 import { searchPagePaths, searchPageSchema } from '../lib/searchPages'
 import { searchLanguages } from '../lib/searchLocales'
 
-it('recognizes the private route only with the pilot flag and keeps public links on guides', () => {
+it('recognizes the Safe AI alias in guide builds and keeps the indexed guide URL', () => {
   expect(sectionFromPath('/safe-ai')).toBeUndefined()
   expect(sectionFromPath('/safe-ai', true)).toBe('assistant')
   expect(sectionFromPath('/safe-ai/', true)).toBe('assistant')
@@ -19,17 +19,15 @@ it('recognizes the private route only with the pilot flag and keeps public links
   expect(searchPagePaths).not.toContain('/safe-ai')
 })
 
-it('preserves public guide search and retains only a known city when switching routes', () => {
-  expect(pilotGuidePath('/guides', false)).toBeUndefined()
-  expect(pilotGuidePath('/safe-ai', null)).toBeUndefined()
-  expect(pilotGuidePath('/safe-ai', false)).toBe('/guides')
-  expect(pilotGuidePath('/safe-ai/', false, 'izmir')).toBe('/guides?city=izmir')
-  expect(pilotGuidePath('/guides', true, 'bursa')).toBe('/safe-ai?city=bursa')
-  expect(pilotGuidePath('/safe-ai', true)).toBe('/safe-ai')
+it('keeps canonical and shared URLs stable and retains only a known city', () => {
+  expect(pilotGuidePath('/guides')).toBe('/guides')
+  expect(pilotGuidePath('/guides/', 'bursa')).toBe('/guides?city=bursa')
+  expect(pilotGuidePath('/safe-ai/', 'izmir')).toBe('/safe-ai?city=izmir')
+  expect(pilotGuidePath('/safe-ai')).toBe('/safe-ai')
 })
 
 const props = { cities: [], onSearch: () => {}, onCategory: () => {}, onCity: () => {}, onNavigate: () => {} }
-it.skipIf(!existsSync('dist/sitemap.xml') && process.env.VITE_SAFE_AI_PILOT !== 'true')('keeps pilot fallbacks out of the sitemap and attaches noindex only to private URLs', () => {
+it.skipIf(!existsSync('dist/sitemap.xml') && process.env.VITE_SAFE_AI_PILOT !== 'true')('keeps the alias out of the sitemap and indexes the guide once', () => {
   expect(readFileSync('dist/sitemap.xml', 'utf8')).not.toContain('/safe-ai')
   const pilot = process.env.VITE_SAFE_AI_PILOT === undefined
     ? existsSync('dist/safe-ai/index.html') : process.env.VITE_SAFE_AI_PILOT === 'true'
@@ -45,6 +43,7 @@ it.skipIf(!existsSync('dist/sitemap.xml') && process.env.VITE_SAFE_AI_PILOT !== 
     const target = dir + '/safe-ai/index.html'
     expect(existsSync(target)).toBe(pilot)
     if (!pilot) continue
+    expect(guide).toContain('<title>Safe AI · ')
     const page = readFileSync(target, 'utf8')
     expect(page.match(/name="robots" content="noindex"/g)).toHaveLength(1)
     expect(page.match(/rel="canonical"/g)).toHaveLength(1)
@@ -59,7 +58,7 @@ const links = (html: string) => {
   return Array.from(shortcuts.matchAll(/href="([^"]+)"/g), match => match[1])
 }
 
-it.each(searchLanguages)('limits the new shortcut to the approved shell and keeps six links in %s', lang => {
+it.each(searchLanguages)('keeps six shortcuts in guide and fallback builds in %s', lang => {
   const prefix = lang === 'en' ? '' : '/' + lang
   const shared = ['/taxi', '/exchange', '/transport', '/near-me', '/safety'].map(path => prefix + path)
   const publicHome = renderToStaticMarkup(<TravelHome lang={lang} {...props}/>)

@@ -93,8 +93,8 @@ const ViatorTours = lazy(()=>import('./components/ViatorTours'));
 const TravelFaq = lazy(()=>import('./components/TravelFaq'));
 const localGuide = import.meta.env.DEV && import.meta.env.MODE === 'safe-ai';
 // Keep this condition next to the dynamic import. Resolving an imported flag
-// after chunk discovery can leave the private page in ordinary build output.
-const SafeAiScreen = (import.meta.env.DEV && import.meta.env.MODE === 'safe-ai') ||
+// after chunk discovery can leave the guide in the FAQ-only rollback build.
+const SafeAiPage = (import.meta.env.DEV && import.meta.env.MODE === 'safe-ai') ||
   (import.meta.env.VITE_SAFE_AI_PILOT === 'true' && import.meta.env.MODE !== 'safe-ai')
   ? lazy(() => import('./components/SafeAiPage')) : null;
 const guideMark = localGuide || pilotBuild
@@ -301,8 +301,8 @@ const footerCopy: Record<SupportedLang, { signIn: string; source: string; privac
 // ============================================================================
 export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   const {session,isStaff,role,signIn,signOut,loading:authLoading,accessError,retry:retryAccess} = useSupabaseAuth();
-  const pilotAccess = useSafeAiPilotAccess(accessError ? undefined : session?.user.id, authLoading);
-  const SafeAiPage = localGuide || pilotAccess ? SafeAiScreen : null;
+  // The guide is public. Only a verified owner with a current grant may see a model offer.
+  const pilotAccess = useSafeAiPilotAccess(!accessError && role === 'admin' ? session?.user.id : undefined, authLoading);
   const mockDataEnabled = import.meta.env.VITE_ENABLE_MOCK_DATA === 'true';
   const browserLocation=useBrowserLocation();
   const [rawBrowserPath,browserQuery='']=browserLocation.split('?');
@@ -316,7 +316,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   const setActiveTab = (tab:typeof activeTab) => {
     setAdminOpen(tab==='admin');
     if(tab==='admin'){if(window.location.hash!=='#admin')window.location.assign('#admin');return;}
-    const path=tab==='city'?cityPath(selectedCityName):sectionPath(tab,!!pilotAccess);
+    const path=tab==='city'?cityPath(selectedCityName):sectionPath(tab,!!SafeAiPage);
     const city=destinationSlug(discoveryCity(browserQuery,selectedCityName));
     const carryCity=!(SafeAiPage && tab==='assistant' && activeTab!=='city' && !queryCity)
     const target=carryCity&&tab!=='home'&&tab!=='city'&&city?path+'?city='+city:path;
@@ -326,14 +326,13 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
   const lang=(initialLanguage??urlLanguage) as SupportedLang;
   const setLang=(next:SupportedLang)=>navigateTo(window.location.pathname+window.location.search+window.location.hash,{language:next,scroll:false,state:window.history.state??{}});
   const pilotUrl = pilotBuild && browserPath.replace(/\/$/,'') === '/safe-ai';
-  const privateGuide = pilotBuild && activeTab === 'assistant' && (pilotUrl || pilotAccess !== false);
-  const [homeQuestion, setHomeQuestion] = usePilotHomeQuestion(pilotAccess, activeTab === 'assistant');
-  const searchQuery=privateGuide ? homeQuestion : new URLSearchParams(browserQuery).get('q')??'';
+  const onGuide = !!SafeAiPage && activeTab === 'assistant';
+  const [homeQuestion, setHomeQuestion] = usePilotHomeQuestion(!!SafeAiPage, activeTab === 'assistant');
+  const searchQuery=onGuide ? homeQuestion : new URLSearchParams(browserQuery).get('q')??'';
   useEffect(() => {
     if (!pilotBuild || activeTab !== 'assistant') return;
-    const target = pilotGuidePath(browserPath, pilotAccess, queryCity?.slug);
-    if (target) navigateTo(target, {replace:true, scroll:false});
-  }, [activeTab, browserPath, browserQuery, pilotAccess, queryCity?.slug]);
+    navigateTo(pilotGuidePath(browserPath, queryCity?.slug), {replace:true, scroll:false});
+  }, [activeTab, browserPath, browserQuery, queryCity?.slug]);
   useEffect(() => {
     if (!pilotUrl) return;
     const marker = document.getElementById('pilot-robots') ?? document.createElement('meta');
@@ -391,12 +390,11 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
     document.documentElement.lang = lang;
     saveLanguagePreference(lang);
     if(activeTab==='admin')return;
-    // Keep the public guide canonical, alternates and schema even in the restricted build.
+    // Both guide entry points share the indexed /guides URL.
     const path=activeTab==='city'?cityPath(selectedCityName):sectionPath(activeTab);
     const meta=searchPage(path,lang);
-    const title = pilotAccess && activeTab === 'assistant' ? 'Safe AI · ' + meta.title : meta.title;
-    updateSearchHead(path,lang,title,meta.description,searchPageSchema(path,lang));
-  }, [lang,activeTab,selectedCityName,pilotAccess]);
+    updateSearchHead(path,lang,meta.title,meta.description,searchPageSchema(path,lang));
+  }, [lang,activeTab,selectedCityName]);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
@@ -446,7 +444,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
     const query = input.trim().slice(0,160);
     if (!query) return;
     const destination=homeSearchDestination(query);
-    if(pilotAccess && destination.section==='assistant'){
+    if(SafeAiPage && destination.section==='assistant'){
       const city=mentionedSearchCity(query);
       setHomeQuestion(query);
       navigateTo(sectionPath('assistant',true)+(city?'?city='+city:''));
@@ -829,7 +827,7 @@ export default function App({initialLanguage}:{initialLanguage?:string} = {}) {
             PAGE 2: AI TRAVEL ASSISTANT
         ==================================================================== */}
         {activeTab === 'assistant' && <Suspense fallback={<PageLoading lang={lang}/>}>
-          {SafeAiPage ? <SafeAiPage key={searchQuery} lang={lang} initialQuery={searchQuery} city={queryCity?.slug}/> : privateGuide && pilotAccess === null ? <PageLoading lang={lang}/> : <TravelFaq lang={lang} initialQuery={searchQuery} />}
+          {SafeAiPage ? <SafeAiPage key={searchQuery} lang={lang} initialQuery={searchQuery} city={queryCity?.slug} allowPilot={pilotAccess === true}/> : <TravelFaq lang={lang} initialQuery={searchQuery} />}
         </Suspense>}
 
         {/* ====================================================================
