@@ -76,7 +76,8 @@ try {
   await ask('Antalya’ya geç varacağım. Otele gitmeden önce neleri sormalıyım?')
   await see(answer)
   assert.equal(sent[5].context,undefined,'different city starts a new topic')
-  assert.equal(await page.locator('.sai-direct a').first().getAttribute('href'),'/tr/activities?city=antalya')
+  // The stub always returns 'visit'. A late check-in question still links to hotels.
+  assert.equal(await page.locator('.sai-direct a').first().getAttribute('href'),'/tr/hotels?city=antalya')
   await fits()
   await ask('Deprem anında ne yapmalıyım?')
   await page.locator('.sai-turn').waitFor()
