@@ -34,12 +34,12 @@ function parse(body:unknown):Question|null {
 const voice:Record<SearchLanguage,string> = {
   tr:'Samimi bir dille sen diye hitap et. Örnek: Önce görmek istediğin müzeyi seç. Öğle yemeği için de müzeye yakın bir yer bulursan yolda vakit kaybetmezsin.',
   en:'Write like a helpful local. Use everyday words and contractions when natural.',
-  de:'Sprich den Gast mit „du“ an. Bei später Ankunft: Ankunftszeit mitteilen, späten Check-in und Schlüsselübergabe klären. Keine Angaben zu Öffnungszeiten.',
+  de:'Sprich den Gast mit „du“ an. Beispiel: Sag dem Hotel, wann du ankommst. Frag vorab, wie du bei einer späten Ankunft deinen Schlüssel bekommst. Keine Notausgänge oder Öffnungszeiten erfinden.',
   fr:'Vouvoyez la personne avec naturel. Préférez des phrases courtes et des verbes concrets.',
   es:'Habla de tú en un español cercano y sencillo. Evita las traducciones literales.',
   ar:'اكتب بالعربية الفصحى المبسطة وبأسلوب ودود ومباشر، وتجنب الترجمة الحرفية.',
   ru:'Обращайтесь к гостю на «вы». Пишите просто и доброжелательно, без канцеляризмов.',
-  zh:'用简体中文，像熟悉当地的朋友一样给出实用建议。用自然的短句，不要生硬地翻译。',
+  zh:'用简体中文自然地给出实用建议。如果只提到机场，就用“机场”，不要猜测具体是哪个机场。不要逐字翻译。',
 }
 
 function prompt(input:Question) {
@@ -52,7 +52,7 @@ function prompt(input:Question) {
       'Answer only in '+languages[language]+'. '+voice[language],
       'Write one short paragraph, at most 400 characters. Give the useful answer first. For a yes/no question answer it directly. Then give a concrete next step or explain why it helps with the specific constraint in the question.',
       'Use everyday language, usually two short sentences. No greeting, filler, lists, headings, repeated advice, generic sign-off, or instructions to click a link. The app supplies one link based on topic. Choose the most useful tool for the main intent.',
-      'Use the location if supplied. This is a single answer with no memory or tools. Never ask for a reply or claim you can estimate, look up, book or perform an action. Explain what the visitor can do next using the site.',
+      'Never assume a city, hotel, district, station or airport. A city alone does not identify an airport. If details are missing, explain which fields to fill in without choosing them. This is a single answer with no memory or tools. Never ask for a reply or claim you can estimate, look up, book or perform an action. Explain what the visitor can do next using the site.',
       'Use only these facts and plain planning advice. No current listings, prices, exchange values, opening hours, stops, routes, distances or availability are known. State the limitation when relevant. Never invent them.',
       'Only the taxi calculator estimates fares from origin and destination. Traffic, waiting and tolls can change the total. For public transport pick origin, destination and departure time and check operator notices.',
       'The exchange converter is indicative. Ask for the net amount after fees. Nearby supports a city or area without GPS. A pharmacy search does not establish opening hours.',
@@ -72,7 +72,7 @@ function prompt(input:Question) {
 
 // A verified completion can consume credit even when the answer is unsuitable.
 // Never infer usage from a timeout, a partial response or malformed metadata.
-async function parseResponse(res:Response,lang:SearchLanguage):Promise<{answer:PilotAnswer|null;inputTokens:number;outputTokens:number}|null>{
+async function parseResponse(res:Response,input:Question):Promise<{answer:PilotAnswer|null;inputTokens:number;outputTokens:number}|null>{
   if(!res.ok) return null
   const json=await res.json()
   if(json?.status!=='completed'||json.error||json.incomplete_details||!Array.isArray(json.output))return null
@@ -84,14 +84,27 @@ async function parseResponse(res:Response,lang:SearchLanguage):Promise<{answer:P
   const m=messages[0]
   if(messages.length!==1||m?.role!=='assistant'||m.type!=='message'||m.status!=='completed'||!Array.isArray(m.content)
     ||m.content.length!==1||m.content[0]?.type!=='output_text'||typeof m.content[0].text!=='string')return null
-  return {answer:validatedAnswer(m.content[0].text,lang),inputTokens:usage.input_tokens,outputTokens:usage.output_tokens}
+  return {answer:validatedAnswer(m.content[0].text,input),inputTokens:usage.input_tokens,outputTokens:usage.output_tokens}
 }
 
-function validatedAnswer(raw:string,lang:SearchLanguage):PilotAnswer|null {
+// A city and an unnamed airport do not establish which terminal the visitor means.
+const airportNames = [
+  /\bIST\b/u, /\bSAW\b/u,
+  /\b(?:Istanbul Airport|Flughafen Istanbul|Istanbul Havalimani|aeroport d['’]Istanbul|aeropuerto de Estambul)\b|伊斯坦布尔机场|مطار اسطنبول|аэропорт Стамбул/iu,
+  /\bSabiha\b|萨比哈|صبيحة|Сабих/iu,
+]
+function unsupportedDetail(text:string, question:string, lang:SearchLanguage) {
+  if(lang==='de' && /\bnotweg(?:e|en|s)?\b/i.test(text))return true
+  const normalize = (s:string) => s.normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i')
+  const response=normalize(text), input=normalize(question)
+  return airportNames.some(pattern=>pattern.test(response) && !pattern.test(input))
+}
+
+function validatedAnswer(raw:string,{language:lang,question}:Question):PilotAnswer|null {
   let data
   try {data=JSON.parse(raw)} catch {return null}
   if(!data || Object.keys(data).length!==3 || data.language!==lang || !pilotTopics.includes(data.topic)
-    || !safePilotText(data.answer,lang))return null
+    || !safePilotText(data.answer,lang) || unsupportedDetail(data.answer,question,lang))return null
   // Validate the entire reply before collapsing an exact repeated paragraph.
   const text=data.answer.trim()
   const half=(text.length-1)/2
@@ -108,6 +121,10 @@ function siteAllowed(req:PilotRequest,env:Env) {
   if(typeof h.host!=='string'||!hosts.includes(h.host)||h['sec-fetch-site']!=='same-origin')return false
   return (req.method==='GET' && h.origin===undefined)||h.origin==='https://'+h.host
 }
+
+// Server-only protocol shared by two independent access policies. No credentials
+// or access decision may be inherited from the administrator pilot.
+export const safeAiProtocol = Object.freeze({parse, prompt, parseResponse, siteAllowed, provider})
 
 export function pilotHandler(env:Env, request:typeof fetch, now:()=>number=Date.now) {
   // Cheap process-local burst brake before Auth. Only the DB hold authorizes
@@ -172,7 +189,7 @@ export function pilotHandler(env:Env, request:typeof fetch, now:()=>number=Date.
       if(!await confirmed('reserve',{...binding,p_dispatch}))return deny(503)
       const res=await request(provider,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',
         'OpenAI-Organization':org,'OpenAI-Project':project},body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)})
-      const parsed=await parseResponse(res,input.language)
+      const parsed=await parseResponse(res,input)
       // No retries. Ambiguous usage stays pending. A rejected text is never
       // returned to the browser or written to the ledger.
       if(!parsed||!await confirmed('finish',{

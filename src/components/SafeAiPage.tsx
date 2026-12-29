@@ -13,6 +13,7 @@ import { GuideAnswer } from './SafeAiPanel'
 import { SafeAiComposer } from './SafeAiComposer'
 import { DirectReply, SafeAiPilotReply } from './SafeAiPilotReply'
 import { pilotBuild } from '../services/safeAiPilot'
+import { visitorBuild, visitorQuestionAllowed } from '../services/safeAiVisitor'
 import { pilotCopy } from '../data/safeAiPilotCopy'
 import { practicalAnswer } from '../services/safeAiPractical'
 import { SafeAiCurrency } from './SafeAiCurrency'
@@ -150,8 +151,11 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
   const trip=current?.topic==='taxi'?safeTaxiTrip(current.text):null
   const numeric=current?.text && safeAiCurrencyQuery(current.text)
   const dining=current?.topic==='dining' && safeDiningQuery(current.text,current.city)
-  const pilot = allowPilot && pilotBuild && current && !numeric && !trip && !dining && !practical && !needsCity(current)
-    && current.topic !== 'private' && pilotQuestionAllowed(current.text)
+  const canAsk = current && !numeric && !trip && !dining && !practical && !needsCity(current)
+    && current.topic !== 'private' && (visitorBuild
+      ? !current.visitDetails?.length && !['currency','exchange','ferry','emergency','earthquake','lostCard','booking','bookingLink',
+          'departures','openingHours','availability','meter','balloons'].includes(current.topic) && visitorQuestionAllowed(current.text)
+      : allowPilot && pilotBuild && pilotQuestionAllowed(current.text))
   const localReview = import.meta.env.DEV && import.meta.env.MODE === 'safe-ai'
   const place = current?.city || area
   const name = publicCities.find(item => item.slug === place)?.name
@@ -206,7 +210,7 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
         </div>
       </section>
       <SafeAiComposer lang={lang} city={area} onCity={chooseCity} onSend={send}/>
-      <p className="sai-foot">{!pilot && <strong>{pilotCopy[lang].guide}</strong>} <span>{copy.disclaimer}</span></p>
+      <p className="sai-foot">{!canAsk && <strong>{pilotCopy[lang].guide}</strong>} <span>{copy.disclaimer}</span></p>
       <div aria-live="polite" aria-atomic="true" role="region" aria-label={copy.chatLabel}>
         {current && <div className="sai-turn">
           {current.text && <p className="sai-asked" dir="auto">{current.text}</p>}
@@ -230,7 +234,7 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
                 {localReview && current.topic === 'unknown' && current.text
                   ? <TrialQuestion key={lang + turnNumber}
                       lang={lang} turn={current} resolve={next => { setCurrent(next); setMatched(true) }}/>
-                  : pilot ? <SafeAiPilotReply key={lang + turnNumber} lang={lang} turn={current}>
+                  : canAsk ? <SafeAiPilotReply key={lang + turnNumber} lang={lang} turn={current} visitor={visitorBuild}>
                       <Answer lang={lang} turn={current}/>
                     </SafeAiPilotReply>
                   : <Answer lang={lang} turn={current}/>}

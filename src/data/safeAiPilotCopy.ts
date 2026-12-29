@@ -1,5 +1,15 @@
 import type { SearchLanguage } from '../lib/searchLocales'
 type Labels = {guide:string; generated:string; consent:string; blocked:string}
+export const visitorNotice:Record<SearchLanguage,string> = {
+  tr:'Gönderdiğinde kötüye kullanımı önlemek için geçici bir çerez kullanırız.',
+  en:'When you send, we use a temporary cookie to prevent abuse.',
+  de:'Beim Senden verwenden wir ein kurzlebiges Cookie, um Missbrauch zu verhindern.',
+  fr:'À l’envoi, nous utilisons un cookie temporaire pour prévenir les abus.',
+  es:'Al enviar la pregunta, usamos una cookie temporal para evitar abusos.',
+  ru:'При отправке вопроса мы используем временный файл cookie для защиты от злоупотреблений.',
+  ar:'عند الإرسال نستخدم ملف تعريف ارتباط مؤقتًا لمنع إساءة الاستخدام.',
+  zh:'发送时，我们会使用临时 Cookie 来防止滥用。',
+}
 export const pilotCopy:Record<SearchLanguage,Labels> = {
   tr:{guide:'Rehber modu',generated:'OpenAI ile hazırlanan yanıt',
     consent:'Yalnız bu soruyu ve dilini OpenAI’a gönder. Kişisel bilgi ekleme.',

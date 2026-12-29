@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { guideCopy, trialCopy } from '../data/safeAiCopy'
 import { safeAiPageCopy } from '../data/safeAiPageCopy'
-import { pilotCopy } from '../data/safeAiPilotCopy'
+import { pilotCopy, visitorNotice } from '../data/safeAiPilotCopy'
 import { localizePath, type SearchLanguage } from '../lib/searchLocales'
 import { sectionPath } from '../lib/sectionNavigation'
 import { type PilotAnswer, type PilotTopic } from '../lib/safeAiRules'
 import { pilotAccess, requestPilotAnswer } from '../services/safeAiPilot'
+import { visitorAvailable, requestVisitorAnswer } from '../services/safeAiVisitor'
 import { ferrySchedule, type GuideTurn } from '../services/safeAiPage'
 import { GuideSource } from './SafeAiPanel'
 
@@ -38,7 +39,7 @@ export function DirectReply({lang,reply,city,generated=false,guideTopic,cafe=fal
 }
 
 // Unmount on a new question, account or language. Never send text on mount.
-export function SafeAiPilotReply({lang,turn,children}:{lang:SearchLanguage;turn:GuideTurn;children:ReactNode}){
+export function SafeAiPilotReply({lang,turn,children,visitor=false}:{lang:SearchLanguage;turn:GuideTurn;children:ReactNode;visitor?:boolean}){
   const [state,setState]=useState<'guide'|'offer'|'pending'|'blocked'|PilotAnswer>('guide')
   const active=useRef<AbortController|null>(null)
   const sending=useRef(false)
@@ -46,17 +47,20 @@ export function SafeAiPilotReply({lang,turn,children}:{lang:SearchLanguage;turn:
   useEffect(()=>{
     const controller=new AbortController()
     active.current=controller
-    void pilotAccess(AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])).then(access=>{
-      if(!controller.signal.aborted && access.canRequest)setState('offer')
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])
+    const check=visitor?visitorAvailable(signal):pilotAccess(signal).then(access=>access.canRequest)
+    void check.then(available=>{
+      if(!signal.aborted && available)setState('offer')
     })
     return ()=>controller.abort()
-  },[])
+  },[visitor])
   async function send(){
     const signal=active.current?.signal
     if(!signal||signal.aborted||state!=='offer'||sending.current)return
     sending.current=true
     setState('pending')
-    const result=await requestPilotAnswer(turn.text,lang,signal)
+    const request=visitor?requestVisitorAnswer:requestPilotAnswer
+    const result=await request(turn.text,lang,signal)
     if(!signal.aborted)setState(result??'blocked')
   }
   if(state==='pending')return <p role="status" className="sai-trial-note">{guideCopy[lang].loading}</p>
@@ -67,7 +71,7 @@ export function SafeAiPilotReply({lang,turn,children}:{lang:SearchLanguage;turn:
     {children}
     {state==='blocked' && <p role="status" className="sai-trial-note">{copy.blocked}</p>}
     {state==='offer' && <div className="sai-trial">
-      <p>{copy.consent}</p>
+      <p>{copy.consent}{visitor && ' '+visitorNotice[lang]}</p>
       <button type="button" onClick={()=>void send()}>{trialCopy[lang][1]} <ArrowUpRight size={17} aria-hidden="true"/></button>
     </div>}
   </>

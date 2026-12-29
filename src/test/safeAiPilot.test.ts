@@ -49,6 +49,21 @@ function setup(change: Partial<typeof env> = {}, options: {
     holds:()=>mock.mock.calls.filter(([url])=>url.endsWith('/rpc/reserve_safe_ai_pilot'))}
 }
 describe('one supervised owner-only production answer',()=>{
+  it.each([
+    ['zh','taxi','我在伊斯坦布尔，去机场的出租车费会受哪些因素影响？','前往伊斯坦布尔机场时，堵车和过路费会影响车费。'],
+    ['tr','taxi','İstanbul’da havalimanına giderken taksi fiyatı neden değişir?','Sabiha Gökçen yolunda trafik ücreti etkileyebilir.'],
+    ['de','stay','Ich komme spät in Antalya an. Was soll ich vorab mit dem Hotel klären?','Frag nach dem Notweg für den späten Check-in.'],
+  ])('falls back instead of offering an assumed airport or misleading instruction in %s',async(language,topic,question,reply)=>{
+    const {act,mock}=setup({},{generated:output(reply,language,topic)})
+    const result=await act({...req,body:{language,question}})
+    expect(result.status).toBe(503)
+    expect(JSON.parse(String(mock.mock.calls.at(-1)?.[1]?.body)).p_outcome).toBe('content_rejected')
+  })
+  it('can name the airport the visitor actually supplied',async()=>{
+    const language='zh',question='我怎么估算从伊斯坦布尔机场出发的出租车费？'
+    const {act}=setup({},{generated:output('把伊斯坦布尔机场设为起点，再输入目的地，查看预估车费。',language,'taxi')})
+    expect((await act({...req,body:{language,question}})).status).toBe(200)
+  })
   it('distinguishes owner guide access from authority to use credit',async()=>{
     const {act,model,holds}=setup({SAFE_AI_PILOT_ANSWERS:'false'})
     expect((await act({method:'GET',headers})).body).toEqual({enabled:true,canRequest:false})
