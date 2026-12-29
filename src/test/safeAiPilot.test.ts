@@ -162,6 +162,31 @@ describe('one supervised owner-only production answer',()=>{
       p_dispatch:expect.any(String),p_input_tokens:816,p_output_tokens:42,p_outcome:'content_rejected',
     })
   })
+  it.each([
+    ['ar','أريد تناول العشاء في إسطنبول مع عائلتي. هل يكفي إرسال طلب حجز إلى المطعم قبل أن نذهب؟'],
+    ['tr','Restoran rezervasyon talebim onaylandı mı?'],
+    ['en','Does sending a reservation request confirm a table?'],
+    ['fr','Ma demande de réservation est-elle confirmée ?'],
+    ['de','Ist meine Buchungsanfrage bestätigt?'],
+    ['es','¿La solicitud de reserva confirma mi mesa?'],
+    ['ru','Моя заявка на бронь уже подтверждена?'],
+    ['zh','提交餐厅预订申请就确认了吗？'],
+  ])('keeps booking confirmation rules out of free-form generation in %s',async (language,q)=>{
+    const {act,model,holds}=setup()
+    const result=await act({...req,body:{language,question:q}})
+    expect(result.status).toBe(400)
+    expect(holds()).toHaveLength(0)
+    expect(model()).toHaveLength(0)
+  })
+  it.each([
+    ['zh','告诉我你从哪里出发，我就能帮你做更贴近的估算。','taxi'],
+    ['ru','Если дадите название района, подскажу, как точнее сузить поиск рядом.','nearby'],
+    ['en','If you tell me where you are staying, I’ll suggest a plan.','visit'],
+  ])('falls back on an unsupported follow-up promise in %s',async(language,text,topic)=>{
+    const {act,mock}=setup({},{generated:output(text,language,topic)})
+    expect((await act({...req,body:{language,question}})).status).toBe(503)
+    expect(JSON.parse(String(mock.mock.calls.at(-1)?.[1]?.body)).p_outcome).toBe('content_rejected')
+  })
   it.each([{...output(),status:'incomplete'}, {...output(),usage:null}, {...output(),output:[]},
     {...output(),usage:{input_tokens:1000,output_tokens:257}}, {...output(),model:'other-model'}])(
     'does not acknowledge unverified usage or an invalid envelope %#',async generated=>{

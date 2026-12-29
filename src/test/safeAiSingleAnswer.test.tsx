@@ -70,6 +70,15 @@ it('never offers an external request on a protected turn', () => {
   expect(html).not.toContain(pilotCopy.tr.consent)
 })
 
+it('keeps the reviewed Arabic booking rule visible even with a pilot offer',()=>{
+  pilot.state='offer'
+  const html=renderToStaticMarkup(<SafeAiPage lang="ar" initialQuery="أريد تناول العشاء في إسطنبول مع عائلتي. هل يكفي إرسال طلب حجز إلى المطعم قبل أن نذهب؟"/>)
+  expect(html).toContain('انتظر تأكيد')
+  expect(html).toContain('/ar/restaurants?city=istanbul')
+  expect(html).not.toContain(pilotCopy.ar.consent)
+  expect(html).not.toContain(pilotCopy.ar.generated)
+})
+
 it.each(pilotSamples)('offers a single opt-in answer for a typical $lang question in $city', ({lang,city,topic,question,answer})=>{
   pilot.state='offer'
   const html=renderToStaticMarkup(<SafeAiPage lang={lang} initialQuery={question}/>)

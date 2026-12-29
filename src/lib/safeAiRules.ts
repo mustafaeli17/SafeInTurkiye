@@ -22,7 +22,9 @@ export function pilotQuestionAllowed(text:string) {
   const clean = text.normalize('NFKC').trim()
   const topic = localTopic(clean)
   return clean.length >= 3 && clean.length <= 300 && !hasPrivateData(clean) && !unsafe.test(clean)
-    && !restrictedTopic(clean) && (!topic || !['emergency','earthquake','lostCard','bookingLink'].includes(topic))
+    // The verified guide owns confirmation policy. A model must never infer that
+    // a request was enough, or that a restaurant has confirmed a reservation.
+    && !restrictedTopic(clean) && (!topic || !['emergency','earthquake','lostCard','bookingLink','booking'].includes(topic))
 }
 
 const script:Record<SearchLanguage,RegExp> = {
@@ -69,8 +71,10 @@ export function safePilotText(value:unknown, language:SearchLanguage):value is s
   const text = value.normalize('NFKC')
   return matchesLanguage(text,language) && !hasUnverifiedClaim(text,language) && pilotQuestionAllowedAnswer(text)
 }
+// This pilot has one turn, no follow-up tools and no conversation history.
+const unsupportedOffer = /\b(?:tell me|share (?:your|the)|i(?:['’]ll| can) (?:help|estimate|calculate|suggest|book)|bana (?:söyle|yaz)|hesaplayabilirim|sag mir|ich kann dir|dites-moi|je peux|dime (?:dónde|tu)|puedo (?:calcular|ayudarte))\b|(?:если (?:дадите|скажете|укажете|пришл[её]те)|подскажу|я (?:могу|рассчитаю))|(?:أخبرني|سأحسب|يمكنني أن)|(?:告诉我|我(?:就)?(?:能|可以|会)帮|我来(?:帮|算)|我可以(?:估算|计算))/iu
 function pilotQuestionAllowedAnswer(text:string) {
-  if (unsafe.test(text)||restrictedTopic(text)||hasPrivateData(text))return false
+  if (unsafe.test(text)||unsupportedOffer.test(text)||restrictedTopic(text)||hasPrivateData(text))return false
   if (/[\p{N}\p{Sc}*#|[\]\\]|(?:\b(?:eur|usd|try|tl|liras?|euros?|dollars?|pounds?|midnight|noon)\b|里拉|ريال|ليرة)/iu.test(text))return false
   const topic = localTopic(text)
   return topic !== 'emergency' && topic !== 'earthquake'

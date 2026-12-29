@@ -27,8 +27,9 @@ export const pilotSamples = [
   },
   {
     lang:'ar', city:'istanbul', topic:'dining',
-    question:'أريد تناول العشاء في إسطنبول مع عائلتي. هل يكفي إرسال طلب حجز إلى المطعم قبل أن نذهب؟',
-    answer:'انتظر تأكيد المطعم قبل الذهاب مع عائلتك. إذا لم يصلك الرد، تواصل مع المطعم مباشرة للتأكد من الحجز.',
+    // Confirmation questions have a dedicated guide-only regression test.
+    question:'كيف أختار مطعمًا لتناول العشاء مع عائلتي في إسطنبول بعد زيارة المتحف؟',
+    answer:'ابحث عن مطعم في حي المتحف حتى تتجنب التنقل الطويل. راجع قائمة الطعام مع عائلتك قبل الذهاب.',
   },
   {
     lang:'zh', city:'istanbul', topic:'taxi',
