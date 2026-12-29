@@ -4,6 +4,8 @@ import { pilotBuild } from './safeAiPilot'
 
 export const visitorBuild = pilotBuild && import.meta.env.VITE_SAFE_AI_VISITORS === 'true'
 const endpoint = '/api/safe-ai?visitor=1'
+// A tab permission authorizes separate, single-question requests. The server
+// still validates and reserves each one independently, without a chat history.
 const consent = { 'X-Safe-AI-Consent': 'one-question' }
 const common = {
   credentials:'same-origin', mode:'same-origin', redirect:'error', cache:'no-store',
@@ -15,7 +17,7 @@ export function visitorQuestionAllowed(question:string) {
 }
 
 // A page-load status check never carries a question or the visitor's consent.
-// Only a click for a single visible question may start a signed visitor session.
+// Only an approved, explicitly submitted question may start a signed session.
 async function status(signal:AbortSignal, accepted:boolean) {
   if(!visitorBuild || signal.aborted)return false
   const res=await fetch(endpoint,{...common,method:'GET',signal,headers:accepted?consent:undefined})

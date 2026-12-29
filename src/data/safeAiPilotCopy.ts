@@ -10,6 +10,79 @@ export const visitorNotice:Record<SearchLanguage,string> = {
   ar:'عند الإرسال نستخدم ملف تعريف ارتباط مؤقتًا لمنع إساءة الاستخدام.',
   zh:'发送时，我们会使用临时 Cookie 来防止滥用。',
 }
+export const visitorConsent: Record<SearchLanguage, {
+  notice: string
+  allow: string
+  active: string
+  revoke: string
+  decline: string
+  reconsider: string
+}> = {
+  tr: {
+    notice: 'İznin bu sekmede en fazla bir saat geçerli. Bu soruyu ve sonraki uygun sorularını seçtiğin dille birlikte otomatik olarak OpenAI’a göndeririz. Sohbet geçmişini paylaşmayız. Lütfen kişisel bilgi yazma.',
+    allow: 'İzin ver ve gönder',
+    active: 'OpenAI izni açık',
+    revoke: 'İzni kaldır',
+    decline: 'Rehberle devam et',
+    reconsider: 'OpenAI seçeneğini göster',
+  },
+  en: {
+    notice: 'For up to one hour in this tab, we’ll automatically send this question and any later eligible questions to OpenAI along with your language. We won’t share your chat history. Please leave out personal details.',
+    allow: 'Allow and send',
+    active: 'OpenAI enabled',
+    revoke: 'Turn off',
+    decline: 'Use guide only',
+    reconsider: 'Show OpenAI option',
+  },
+  de: {
+    notice: 'Deine Zustimmung gilt in diesem Tab höchstens eine Stunde. Wir senden diese und weitere geeignete Fragen sowie die gewählte Sprache automatisch an OpenAI. Deinen Chatverlauf teilen wir nicht. Bitte gib keine persönlichen Daten an.',
+    allow: 'Erlauben und senden',
+    active: 'OpenAI aktiviert',
+    revoke: 'Deaktivieren',
+    decline: 'Nur Reiseführer nutzen',
+    reconsider: 'OpenAI-Option anzeigen',
+  },
+  fr: {
+    notice: 'Votre accord vaut pour cet onglet pendant une heure au maximum. Nous envoyons automatiquement à OpenAI cette question, les questions suivantes admissibles et la langue choisie. Nous ne transmettons pas l’historique du chat. Évitez les données personnelles.',
+    allow: 'Autoriser et envoyer',
+    active: 'OpenAI activé',
+    revoke: 'Désactiver',
+    decline: 'Utiliser le guide seul',
+    reconsider: 'Afficher l’option OpenAI',
+  },
+  es: {
+    notice: 'Tu permiso dura hasta una hora en esta pestaña. Enviamos automáticamente a OpenAI esta pregunta y las siguientes que cumplan los requisitos, junto con tu idioma. No compartimos tu historial. Evita incluir datos personales.',
+    allow: 'Permitir y enviar',
+    active: 'OpenAI activado',
+    revoke: 'Desactivar',
+    decline: 'Usar solo la guía',
+    reconsider: 'Mostrar la opción de OpenAI',
+  },
+  ru: {
+    notice: 'Разрешение действует в этой вкладке не более часа. Мы автоматически отправляем в OpenAI этот вопрос и следующие подходящие вопросы вместе с указанием языка. Историю чата не передаём. Не указывайте личные данные.',
+    allow: 'Разрешить и отправить',
+    active: 'OpenAI включён',
+    revoke: 'Отключить',
+    decline: 'Только путеводитель',
+    reconsider: 'Показать вариант с OpenAI',
+  },
+  ar: {
+    notice: 'يسري إذنك في علامة التبويب هذه لمدة ساعة كحد أقصى. نرسل هذا السؤال والأسئلة اللاحقة التي تستوفي الشروط تلقائيًا إلى OpenAI مع اللغة التي اخترتها. لا نشارك سجل المحادثة. يُرجى عدم إدخال معلومات شخصية.',
+    allow: 'السماح والإرسال',
+    active: 'الإذن باستخدام OpenAI مفعّل',
+    revoke: 'إلغاء الإذن',
+    decline: 'استخدام الدليل فقط',
+    reconsider: 'عرض خيار OpenAI',
+  },
+  zh: {
+    notice: '授权仅在此标签页内有效，最长一小时。我们会将本次问题和后续符合条件的问题连同你选择的语言自动发送给 OpenAI。我们不会发送聊天记录。请勿填写个人信息。',
+    allow: '允许并发送',
+    active: '已启用 OpenAI',
+    revoke: '撤销授权',
+    decline: '仅使用指南',
+    reconsider: '显示 OpenAI 选项',
+  },
+}
 export const pilotCopy:Record<SearchLanguage,Labels> = {
   tr:{guide:'Rehber modu',generated:'OpenAI ile hazırlanan yanıt',
     consent:'Yalnız bu soruyu ve dilini OpenAI’a gönder. Kişisel bilgi ekleme.',

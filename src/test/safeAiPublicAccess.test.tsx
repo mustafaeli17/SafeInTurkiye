@@ -1,8 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, afterEach, expect, it, vi } from 'vitest'
 import SafeAiPage from '../components/SafeAiPage'
-import { pilotCopy, visitorNotice } from '../data/safeAiPilotCopy'
-import { trialCopy } from '../data/safeAiCopy'
+import { pilotCopy, visitorConsent, visitorNotice } from '../data/safeAiPilotCopy'
 import { pilotSamples } from './pilotSamples'
 import { visitorAvailable, requestVisitorAnswer } from '../services/safeAiVisitor'
 import type { PilotAnswer } from '../lib/safeAiRules'
@@ -25,9 +24,11 @@ const signal=()=>new AbortController().signal
 it.each(pilotSamples)('an anonymous $lang visitor can consent and see a single attributed answer',({lang,question,topic,answer})=>{
   const render=()=>renderToStaticMarkup(<SafeAiPage lang={lang} initialQuery={question}/>)
   const offer=render()
-  expect(offer).toContain(pilotCopy[lang].consent)
+  expect(offer).not.toContain(pilotCopy[lang].consent)
+  expect(offer).toContain(visitorConsent[lang].notice)
   expect(offer).toContain(visitorNotice[lang])
-  expect(offer).toContain(trialCopy[lang][1])
+  expect(offer).toContain(visitorConsent[lang].allow)
+  expect(offer).toContain(visitorConsent[lang].decline)
   expect(offer).not.toContain(pilotCopy[lang].generated)
   turn.state={language:lang,topic,answer}
   const generated=render()
@@ -48,6 +49,7 @@ it.each(['Acil yardım','Deprem anında ne yapmalıyım?','112','100 dolar kaç 
   const html=renderToStaticMarkup(<SafeAiPage lang="tr" initialQuery={question}/>)
   expect(html).toContain(pilotCopy.tr.guide)
   expect(html).not.toContain(pilotCopy.tr.consent)
+  expect(html).not.toContain(visitorNotice.tr)
 })
 it('sends no question or consent on availability checks, then creates a session and posts only the approved question', async()=>{
   const {lang,question,topic,answer}=sample

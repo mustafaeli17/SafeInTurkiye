@@ -14,7 +14,8 @@ import { SafeAiComposer } from './SafeAiComposer'
 import { DirectReply, SafeAiPilotReply } from './SafeAiPilotReply'
 import { pilotBuild } from '../services/safeAiPilot'
 import { visitorBuild, visitorQuestionAllowed } from '../services/safeAiVisitor'
-import { pilotCopy } from '../data/safeAiPilotCopy'
+import { pilotCopy, visitorConsent } from '../data/safeAiPilotCopy'
+import { useVisitorConsent } from './useVisitorConsent'
 import { practicalAnswer } from '../services/safeAiPractical'
 import { SafeAiCurrency } from './SafeAiCurrency'
 import { safeAiCurrencyQuery } from '../services/safeAiCurrency'
@@ -138,15 +139,7 @@ function TrialQuestion({ lang, turn, resolve }: {
     status === 'budget_blocked' ? guideOnlyNotice[lang] : guideCopy[lang][status]}</p>
 }
 
-export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot = false }: Props) {
-  const copy = safeAiPageCopy[lang]
-  const [located, setLocated] = useState('')
-  const [current, setCurrent] = useState<GuideTurn | undefined>(() =>
-    initialQuery.trim() ? pageQuestion(initialQuery, city) : undefined)
-  const [matched, setMatched] = useState(false)
-  const [turnNumber, setTurnNumber] = useState(0)
-  const screen = useRef<HTMLDivElement>(null)
-  const area = located || city || ''
+function answerOptions(current:GuideTurn | undefined, lang:SearchLanguage, allowPilot:boolean) {
   const practical = current?.text ? practicalAnswer(current.text,lang) : undefined
   const trip=current?.topic==='taxi'?safeTaxiTrip(current.text):null
   const numeric=current?.text && safeAiCurrencyQuery(current.text)
@@ -156,6 +149,22 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
       ? !current.visitDetails?.length && !['currency','exchange','ferry','emergency','earthquake','lostCard','booking','bookingLink',
           'departures','openingHours','availability','meter','balloons'].includes(current.topic) && visitorQuestionAllowed(current.text)
       : allowPilot && pilotBuild && pilotQuestionAllowed(current.text))
+  return {practical, trip, numeric, dining, canAsk}
+}
+
+export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot = false }: Props) {
+  const copy = safeAiPageCopy[lang]
+  const [located, setLocated] = useState('')
+  const [current, setCurrent] = useState<GuideTurn | undefined>(() =>
+    initialQuery.trim() ? pageQuestion(initialQuery, city) : undefined)
+  const [matched, setMatched] = useState(false)
+  const [turnNumber, setTurnNumber] = useState(0)
+  const screen = useRef<HTMLDivElement>(null)
+  const area = located || city || ''
+  const {practical, trip, numeric, dining, canAsk} = answerOptions(current,lang,allowPilot)
+  const session = useVisitorConsent(lang)
+  const permission = visitorConsent[lang]
+  const submittedHere = useRef(false)
   const localReview = import.meta.env.DEV && import.meta.env.MODE === 'safe-ai'
   const place = current?.city || area
   const name = publicCities.find(item => item.slug === place)?.name
@@ -165,13 +174,22 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
 
   function chooseCity(slug: string) {
     setLocated(slug)
-    if (current && needsCity(current)) setCurrent({ ...current, city: slug })
+    if (current && needsCity(current)) {
+      const next = { ...current, city: slug }
+      setCurrent(next)
+      if (submittedHere.current && visitorBuild && answerOptions(next,lang,allowPilot).canAsk) session.submit(next.text)
+    }
   }
 
   function send(text: string) {
+    const next = pageQuestion(text, area, current)
+    // A city-only clarification can retain the original text. Never inherit
+    // automatic sharing for a query supplied by a link, even after a city pick.
+    submittedHere.current = next.text === text.trim() || submittedHere.current
+    if (visitorBuild) session.submit(submittedHere.current && answerOptions(next,lang,allowPilot).canAsk ? next.text : undefined)
     setTurnNumber(n => n + 1)
     setMatched(false)
-    setCurrent(pageQuestion(text, area, current))
+    setCurrent(next)
   }
 
   useEffect(() => {
@@ -210,6 +228,11 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
         </div>
       </section>
       <SafeAiComposer lang={lang} city={area} onCity={chooseCity} onSend={send}/>
+      {visitorBuild && session.mode && <div className="sai-permission-bar">
+        {session.mode==='allow'
+          ? <><span>{permission.active}</span><button type="button" onClick={session.decline}>{permission.revoke}</button></>
+          : <button type="button" onClick={session.reconsider}>{permission.reconsider}</button>}
+      </div>}
       <p className="sai-foot">{!canAsk && <strong>{pilotCopy[lang].guide}</strong>} <span>{copy.disclaimer}</span></p>
       <div aria-live="polite" aria-atomic="true" role="region" aria-label={copy.chatLabel}>
         {current && <div className="sai-turn">
@@ -234,7 +257,7 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
                 {localReview && current.topic === 'unknown' && current.text
                   ? <TrialQuestion key={lang + turnNumber}
                       lang={lang} turn={current} resolve={next => { setCurrent(next); setMatched(true) }}/>
-                  : canAsk ? <SafeAiPilotReply key={lang + turnNumber} lang={lang} turn={current} visitor={visitorBuild}>
+                  : canAsk ? <SafeAiPilotReply key={lang + turnNumber} lang={lang} turn={current} visitor={visitorBuild ? session : undefined}>
                       <Answer lang={lang} turn={current}/>
                     </SafeAiPilotReply>
                   : <Answer lang={lang} turn={current}/>}

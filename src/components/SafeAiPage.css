@@ -147,6 +147,25 @@
 }
 .sai-trial button:hover { background: #0049ae }
 .sai-trial button svg { flex: none }
+.sai-permission {
+  margin: 0 0 15px; padding: 14px; background: #f3f8ff; border: 1px solid var(--line); border-radius: 16px;
+  line-height: 1.5; font-size: 15px; letter-spacing: normal;
+}
+.sai-permission > div, .sai-permission-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px }
+.sai-permission .sai-guide-only { color: #134c91; background: white; border: 1px solid #c0d8f6 }
+.sai-permission .sai-guide-only:hover { background: #e7f2ff }
+.sai-permission-bar { justify-content: center; font-size: 14px; color: #194879; font-weight: 600; padding: 3px 4px 0 }
+.sai-permission-bar span::before {
+  content: ''; display: inline-block; height: 8px; width: 8px; border-radius: 50%; margin-inline-end: 6px; background: #007658;
+}
+.sai-permission-bar button {
+  color: #0050bd; min-height: 44px; padding-inline: 6px; text-decoration: underline; text-underline-offset: 3px;
+}
+.sai-permission-bar + .sai-foot { padding-top: 0 }
+@media (max-width: 540px) {
+  .sai-permission { font-size: 14px; padding: 12px }
+  .sai-permission button { width: 100%; justify-content: center; text-align: center }
+}
 .sai-foot strong { color: #0c539f; font-weight: 650 }
 .sai-direct { overflow-wrap: anywhere }
 .sai-direct .sai-trial-note, .sai-mode { display: block; margin-block: 0 6px; font-size: 14px; color: #1056a2; font-weight: 650 }
