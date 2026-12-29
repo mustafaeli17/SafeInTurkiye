@@ -225,6 +225,8 @@ describe('one supervised owner-only production answer',()=>{
     })
   it.each([
     ['tr',answer], ['es',answer], ['zh','Istanbul 的 museum is in the city centre.'],
+    ['tr','Önce görmek istediğin müzeyi seç. Rotayı tek bölgede tutmak backtracking’i azaltır.'],
+    ['tr','Önce görmek istediğin müzeyi seç. Activities ve city guides kısmında müzeleri alanlara göre gruplayıp, aynı yerde yemek planla.'],
     ['en','The museum is open every day until six.'],
     ['tr','Bu müze her gün sabah sekizde açılıyor.'],
     ['de','Die Karte kostet zehn Euro.'],
