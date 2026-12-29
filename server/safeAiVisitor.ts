@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import { isIP } from 'node:net'
 import { pilotDeadline, safeAiProtocol, type PilotRequest } from './safeAiPilot.js'
 import type { PilotAnswer } from '../src/lib/safeAiRules.js'
+import { recentConsent, validContext } from '../src/lib/safeAiContext.js'
 
 // Only the server can verify session and network.
 type VerifiedVisitor = Readonly<{ sessionId:string; network:string }>
@@ -50,6 +51,20 @@ export function visitorSession(env:Env,now:()=>number=Date.now) {
   return {issue,read}
 }
 
+function visitorInput(body:unknown, consent:unknown) {
+  try {
+    if(typeof body==='string' && Buffer.byteLength(body)>6144)return null
+    const data=typeof body==='string'?JSON.parse(body):body
+    if (!data || typeof data!=='object' || Array.isArray(data))return null
+    const {context,...current}=data
+    const question=safeAiProtocol.parse(current)
+    if(!question)return null
+    if(!Object.hasOwn(data,'context'))return {question,context:undefined}
+    if(consent!==recentConsent||!validContext(context,question.language))return null
+    return {question,context}
+  } catch {return null}
+}
+
 export function visitorHandler(env:Env, request:typeof fetch, now:()=>number=Date.now) {
   const session=visitorSession(env,now)
   return async(req:PilotRequest):Promise<Result>=>{
@@ -84,11 +99,12 @@ export function visitorHandler(env:Env, request:typeof fetch, now:()=>number=Dat
       if(req.method!=='POST')return guide(405)
       if(!visitor)return guide(403)
       const id=req.headers['x-safe-ai-request-id']
-      const input=safeAiProtocol.parse(req.body)
+      const parsedInput=visitorInput(req.body,req.headers['x-safe-ai-context'])
+      const input=parsedInput?.question
       if(!input||typeof id!=='string'||!uuid.test(id)||req.headers['x-safe-ai-consent']!=='one-question'||
         !/^application\/json(?:;\s*charset=utf-8)?$/i.test(String(req.headers['content-type']??''))||
         /[\p{N}\p{Sc}]/u.test(input.question))return guide(400)
-      const payload=safeAiProtocol.prompt(input)
+      const payload=safeAiProtocol.prompt(input,parsedInput.context)
       const day=dayInTurkey(start)
       const digest=(...fields:(string|number)[])=>createHmac('sha256',secret).update(JSON.stringify(fields)).digest('hex')
       // A retry of the same request stays the same dispatch, independent of the

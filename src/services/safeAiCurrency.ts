@@ -47,15 +47,19 @@ function currencyMarks(q: string) {
   return marks.sort((a, b) => a.start - b.start)
 }
 
+function normalizeCurrencyText(text: string) {
+  return normalizeSearchText(text)
+    .replace(/[\p{Cf}\u0640]|[\u064b-\u065f]/gu, '')
+    .replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15))
+    .normalize('NFC').replace(/\s+/g, ' ').replace(/us\$/g, '$').trim()
+}
+
 /** Only explicit conversions with one amount and two unambiguous currencies. */
 export function safeAiCurrencyQuery(text: string): CurrencyQuery | undefined {
   if (!text || text.length > 300 || hasPrivateData(text)) return
   const topic = localTopic(text)
   if (topic && topic !== 'currency') return
-  const q = normalizeSearchText(text)
-    .replace(/[\p{Cf}\u0640]|[\u064b-\u065f]/gu, '')
-    .replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15))
-    .normalize('NFC').replace(/\s+/g, ' ').replace(/us\$/g, '$').trim()
+  const q = normalizeCurrencyText(text)
   // Neither the latest reference series nor its publication date can answer these.
   if (/\b(?:dun|yarin|tahmin|yesterday|tomorrow|forecast|gestern|morgen|hier|demain|ayer|manana|canadian|australian|cad|aud|jpy|yen|egp)\b|вчера|завтра|امس|غدا|昨天|明天|日元|加元|澳元|[¥%٪]/.test(q)) return
   if (/[-+−] *[$€£₺]? *\d|(?:^|[\s$€£₺])[.,٫]\d/.test(q)) return
@@ -77,6 +81,24 @@ export function safeAiCurrencyQuery(text: string): CurrencyQuery | undefined {
   const from = adjacent[0].code
   const to = marks[0].code === from ? marks[1].code : marks[0].code
   return { amount, from, to }
+}
+
+/** Reuse only the currency pair for a short new amount, optionally with its own source. */
+export function currencyFollowUp(previous: string, text: string): string | undefined {
+  if (!text || text.length > 64 || hasPrivateData(text)) return
+  const pair = safeAiCurrencyQuery(previous)
+  if (!pair) return
+  const q = normalizeCurrencyText(text)
+    .replace(/^¿ */, '')
+    .replace(/^(?:(?:peki|ya|and|what about|how about|und|et|y|а(?: если)?|و?ماذا عن|طيب)[,،]?\s|و|那么?)/u, '')
+    .replace(/ *[?؟]$/, '').replace(/呢$/, '').trim()
+  const [unit, extra] = currencyMarks(q)
+  if (extra || (unit && unit.start !== 0 && unit.end !== q.length)) return
+  const raw = unit ? q.slice(0, unit.start) + q.slice(unit.end) : q
+  const amount = parseAmount(raw.trim())
+  if (amount === undefined) return
+  const next = `${amount} ${unit?.code ?? pair.from} to ${pair.to}`
+  return safeAiCurrencyQuery(next) ? next : undefined
 }
 
 export async function readCurrencyQuote(query: CurrencyQuery, signal: AbortSignal) {

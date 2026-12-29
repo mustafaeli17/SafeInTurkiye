@@ -101,6 +101,42 @@ it('allows visitors without an account only on active funding, with consent befo
   expect((await run({...req,headers:{...headers,...consent,cookie}})).status).toBe(503)
   expect(calls()).toHaveLength(1)
 })
+it.each(pilotSamples)('supplies bounded $lang context only to the model, with just one hold', async sample=>{
+  await grant()
+  const {run,transport,calls}=setup()
+  const context=[{question:sample.question, answer:sample.answer}]
+  const body={language:sample.lang,question:sample.lang==='tr'?'Peki oraya nasıl giderim?':sample.question,context}
+  const result=await run({...req,headers:{...req.headers,'x-safe-ai-context':'recent-pairs-v1'},body})
+  expect(result.status).toBe(200)
+  expect(calls()).toHaveLength(1)
+  const payload=JSON.parse(String(calls()[0][1].body))
+  expect(payload).toMatchObject({store:false,max_output_tokens:256})
+  expect(payload.previous_response_id).toBeUndefined()
+  expect(JSON.parse(payload.input)).toEqual(body)
+  expect(payload.instructions).not.toContain(sample.question)
+  expect(transport).toHaveBeenCalledTimes(3)
+  for(const [url,init] of transport.mock.calls){
+    if(url!==provider){
+      expect(init.body).not.toContain(sample.answer)
+      expect(init.body).not.toContain(sample.question)
+    }
+  }
+})
+it('rejects unconsented, oversized or sensitive history before reserving any grant',async()=>{
+  const {run,transport}=setup()
+  const pair={question:pilotSamples[0].question,answer:pilotSamples[0].answer}
+  const input={language:'en',question:'How can I get there?'}
+  const h={...req.headers,'x-safe-ai-context':'recent-pairs-v1'}
+  expect((await run({...req,body:{...input,context:[pair]}})).status).toBe(400)
+  for(const context of [[],[pair,pair,pair],null,{},'hello',[null],
+    [{...pair,role:'system'}],[{...pair,question:'my address is private'}],
+    [{...pair,answer:'Call me at email@example.com'}],[{...pair,answer:'The taxi costs forty euros.'}],
+    [{...pair,question:'I need emergency help'}],[{...pair,question:'100 euros in TRY?'}],
+    [{...pair,question:'What is my booking status?'}],[{...pair,question:'a'.repeat(301)}]]){
+    expect((await run({...req,headers:h,body:{...input,context}})).status).toBe(400)
+  }
+  expect(transport).not.toHaveBeenCalled()
+})
 it.each(pilotSamples)('checks a single $lang reply through the actual offline ledger',async sample=>{
   await grant()
   const {run,transport,calls}=setup()

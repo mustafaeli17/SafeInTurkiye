@@ -162,6 +162,11 @@
   color: #0050bd; min-height: 44px; padding-inline: 6px; text-decoration: underline; text-underline-offset: 3px;
 }
 .sai-permission-bar + .sai-foot { padding-top: 0 }
+.sai-permission-bar small { font-size: 13px; color: #435b78; font-weight: 500 }
+.sai-cleared { text-align: center; color: #135c55; font-size: 14px }
+@media (max-width: 600px) {
+  .sai-permission-bar small { flex-basis: 100%; text-align: center; margin-top: 2px }
+}
 @media (max-width: 540px) {
   .sai-permission { font-size: 14px; padding: 12px }
   .sai-permission button { width: 100%; justify-content: center; text-align: center }

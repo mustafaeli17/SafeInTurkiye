@@ -1,11 +1,12 @@
 import type { SearchLanguage } from '../lib/searchLocales'
 import { pilotQuestionAllowed, pilotTopics, safePilotText, type PilotAnswer } from '../lib/safeAiRules'
 import { pilotBuild } from './safeAiPilot'
+import { recentConsent, validContext, type RecentPair } from '../lib/safeAiContext'
 
 export const visitorBuild = pilotBuild && import.meta.env.VITE_SAFE_AI_VISITORS === 'true'
 const endpoint = '/api/safe-ai?visitor=1'
-// A tab permission authorizes separate, single-question requests. The server
-// still validates and reserves each one independently, without a chat history.
+// Each approved question is a single request and a single reservation.
+// A limited context requires a separate versioned signal.
 const consent = { 'X-Safe-AI-Consent': 'one-question' }
 const common = {
   credentials:'same-origin', mode:'same-origin', redirect:'error', cache:'no-store',
@@ -29,14 +30,16 @@ export function visitorAvailable(signal:AbortSignal) {
   return status(signal,false).catch(()=>false)
 }
 
-export async function requestVisitorAnswer(question:string,language:SearchLanguage,lifetime:AbortSignal):Promise<PilotAnswer|null>{
+export async function requestVisitorAnswer(question:string,language:SearchLanguage,lifetime:AbortSignal,context:RecentPair[]=[]):Promise<PilotAnswer|null>{
   if(!visitorQuestionAllowed(question)||lifetime.aborted)return null
+  if(context.length&&!validContext(context,language))return null
   try {
     const signal=AbortSignal.any([lifetime,AbortSignal.timeout(20000)])
     if(!await status(signal,true)||signal.aborted)return null
     const res=await fetch(endpoint,{...common,signal,method:'POST',
-      headers:{...consent,'Content-Type':'application/json','X-Safe-AI-Request-Id':crypto.randomUUID()},
-      body:JSON.stringify({question,language}),
+      headers:{...consent,'Content-Type':'application/json','X-Safe-AI-Request-Id':crypto.randomUUID(),
+        ...(context.length?{'X-Safe-AI-Context':recentConsent}:{})},
+      body:JSON.stringify({question,language,...(context.length?{context}:{})}),
     })
     const response=res.ok?await res.json():null
     if(signal.aborted || response?.language!==language || !pilotTopics.includes(response.topic)

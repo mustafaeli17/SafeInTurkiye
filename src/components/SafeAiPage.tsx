@@ -18,7 +18,7 @@ import { pilotCopy, visitorConsent } from '../data/safeAiPilotCopy'
 import { useVisitorConsent } from './useVisitorConsent'
 import { practicalAnswer } from '../services/safeAiPractical'
 import { SafeAiCurrency } from './SafeAiCurrency'
-import { safeAiCurrencyQuery } from '../services/safeAiCurrency'
+import { currencyFollowUp, safeAiCurrencyQuery } from '../services/safeAiCurrency'
 import { SafeAiDining } from './SafeAiDining'
 import { safeDiningQuery } from '../services/safeAiDining'
 import { SafeAiTaxi } from './SafeAiTaxi'
@@ -152,12 +152,19 @@ function answerOptions(current:GuideTurn | undefined, lang:SearchLanguage, allow
   return {practical, trip, numeric, dining, canAsk}
 }
 
-export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot = false }: Props) {
+export default function SafeAiPage(props: Props) {
+  // Keep the permission, but never mix answers from two interface languages.
+  return <SafeAiConversation key={props.lang} {...props}/>
+}
+
+function SafeAiConversation({ lang, city, initialQuery = '', allowPilot = false }: Props) {
   const copy = safeAiPageCopy[lang]
   const [located, setLocated] = useState('')
   const [current, setCurrent] = useState<GuideTurn | undefined>(() =>
     initialQuery.trim() ? pageQuestion(initialQuery, city) : undefined)
   const [matched, setMatched] = useState(false)
+  const [cleared, setCleared] = useState(false)
+  const [shortAmount, setShortAmount] = useState('')
   const [turnNumber, setTurnNumber] = useState(0)
   const screen = useRef<HTMLDivElement>(null)
   const area = located || city || ''
@@ -182,14 +189,33 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
   }
 
   function send(text: string) {
-    const next = pageQuestion(text, area, current)
+    const previous = submittedHere.current ? current : undefined
+    const exchange = previous && numeric ? currencyFollowUp(previous.text,text) : undefined
+    const lastCity = previous && usesCity(previous) ? previous.city : ''
+    const next = pageQuestion(exchange || text, lastCity || area, current)
+    setCleared(false)
+    setShortAmount(exchange ? text : '')
     // A city-only clarification can retain the original text. Never inherit
     // automatic sharing for a query supplied by a link, even after a city pick.
     submittedHere.current = next.text === text.trim() || submittedHere.current
-    if (visitorBuild) session.submit(submittedHere.current && answerOptions(next,lang,allowPilot).canAsk ? next.text : undefined)
+    if (visitorBuild) {
+      const eligible = submittedHere.current && answerOptions(next,lang,allowPilot).canAsk
+      session.submit(eligible ? next.text : undefined, false, !!lastCity && !!next.city && next.city!==lastCity)
+    }
     setTurnNumber(n => n + 1)
     setMatched(false)
     setCurrent(next)
+  }
+
+  function clearContext() {
+    session.clear()
+    submittedHere.current = false
+    setCurrent(undefined)
+    setShortAmount('')
+    setLocated('')
+    setMatched(false)
+    setCleared(true)
+    requestAnimationFrame(()=>screen.current?.querySelector<HTMLInputElement>('.sai-composer input')?.focus())
   }
 
   useEffect(() => {
@@ -228,15 +254,18 @@ export default function SafeAiPage({ lang, city, initialQuery = '', allowPilot =
         </div>
       </section>
       <SafeAiComposer lang={lang} city={area} onCity={chooseCity} onSend={send}/>
-      {visitorBuild && session.mode && <div className="sai-permission-bar">
-        {session.mode==='allow'
-          ? <><span>{permission.active}</span><button type="button" onClick={session.decline}>{permission.revoke}</button></>
-          : <button type="button" onClick={session.reconsider}>{permission.reconsider}</button>}
+      {visitorBuild && (session.mode || current) && <div className="sai-permission-bar">
+        {session.mode==='allow' && <span>{permission.active}</span>}
+        {session.remembering && <small>{permission.remembering}</small>}
+        {current && <button type="button" onClick={clearContext}>{permission.clear}</button>}
+        {session.mode==='allow' && <button type="button" onClick={session.decline}>{permission.revoke}</button>}
+        {session.mode==='decline' && <button type="button" onClick={session.reconsider}>{permission.reconsider}</button>}
       </div>}
+      {cleared && <p role="status" className="sai-cleared">{permission.cleared}</p>}
       <p className="sai-foot">{!canAsk && <strong>{pilotCopy[lang].guide}</strong>} <span>{copy.disclaimer}</span></p>
       <div aria-live="polite" aria-atomic="true" role="region" aria-label={copy.chatLabel}>
         {current && <div className="sai-turn">
-          {current.text && <p className="sai-asked" dir="auto">{current.text}</p>}
+          {current.text && <p className="sai-asked" dir="auto">{shortAmount || current.text}</p>}
           <div className="sai-response">
             <img className="sai-avatar" src={mark} alt="Safe AI" width="36" height="36"/>
             <div className="sai-answer">
