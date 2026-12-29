@@ -29,3 +29,11 @@ export function tripConstraint(text:string) {
     return {topic:'stay',tip:'lateArrival'} as const
   }
 }
+
+/** A short clarification only makes sense after a late check-in question. */
+export function asksAboutEmptyDesk(text:string) {
+  const q=normalizeSearchText(text).normalize('NFC')
+  return q.length<=125
+    && /\b(?:reception|front desk|desk|empfang|rezeption|recepcion|accueil|resepsiyon\w*)\b|стойк|ресепш|الاستقبال|前台/.test(q)
+    && /nobody|no one|empty|closed|unattended|n[’']t staffed|kimse|kapali|bossa|niemand|keiner|geschlossen|unbesetzt|personne|ferme|nadie|cerrad|никого|закрыт|لا يوجد|احد|أحد|没人|無人|无人/.test(q)
+}

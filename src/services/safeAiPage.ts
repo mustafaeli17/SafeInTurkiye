@@ -8,7 +8,7 @@ import { hasPrivateData, localTopic, type SafeTopic } from './safeGuide'
 import { searchCityMentions, normalizeSearchText } from './searchCities'
 import { safeDiningIntent } from './safeAiDining'
 import { districtOf, type District } from '../lib/safeAiDistrict'
-import { tripConstraint } from '../lib/safeAiTrip'
+import { asksAboutEmptyDesk, tripConstraint } from '../lib/safeAiTrip'
 import { museumDetails } from './safeAiVisit'
 import type { VisitDetail } from '../data/safeAiVisitCopy'
 
@@ -64,6 +64,14 @@ export function pageQuestion(value: string, selected = '', pending?: GuideTurn):
   const city = (topic && citiesByTopic[topic]) || (mentions.length > 1 ? '' : mentions[0] || (district ? 'istanbul' : selected))
   const detail = city==='istanbul' && district ? {district} : {}
   const query = normalizeSearchText(text)
+  if (!topic && pending?.topic==='stay' && !mentions.length && !district && city===pending.city) {
+    if (pending.tip==='lateArrival' && asksAboutEmptyDesk(text)) return {text,topic:'stay',tip:'lateArrival',city}
+    if (pending.district==='Taksim' && city==='istanbul' && query.length<=120
+      && /^(?:which (?:side|area|one|of the two)|hangisi|hangi taraf|welche (?:seite|gegend)|lequel|quel quartier|que zona|какой район|ايهما|أيهما|哪边|哪个更)/u.test(query)
+      && /stay|quieter|quiet|calm|shops?|shopping|walk|park|square|sakin|alisveris|yuruyus|ruhig|einkauf|magasin|calme|tiendas|tranquil|тиш|магазин|تسوق|هدوء|购物|安静/.test(query)){
+      return {text,topic:'stay',district:'Taksim',city}
+    }
+  }
   if (!topic && city==='istanbul' && pending?.city==='istanbul' && pending.topic==='dining' &&
     (pending.coastFollowUp || safeDiningIntent(pending.text)) &&
     /^(?:(?:peki|ya|and|what about|how about|et|und|y|а|وماذا عن|那)\s*)?(?:(?:a |the )?(?:sea view|view|rooftop|waterfront|by the sea|seaside)|(?:deniz )?manzarali|deniz kenarinda|sahilde|avec vue|en bord de mer|mit meerblick|con vistas|с видом|у моря|مع اطلالة|على البحر|海景|海边)(?: one| instead|呢)?[?？.! ]*$/u.test(query) &&

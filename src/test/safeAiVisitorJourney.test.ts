@@ -61,3 +61,18 @@ it.each(['Antalya’da sabah erken uçacağım. Otelden ayrılmadan nelere dikka
   expect(pageQuestion(q)).toMatchObject({topic:'stay',tip:'earlyDeparture',city:'antalya'})
   expect(JSON.parse(safeAiProtocol.prompt({question:q, language:'tr'})).instructions).toContain('key return')
 })
+it('keeps the Antalya hotel action for a follow-up about a closed desk and leaves unrelated questions alone',()=>{
+  const late=pageQuestion('Ich komme spät in Antalya an. Was sollte ich vor der Anreise mit dem Hotel klären?')
+  const follow='Was mache ich, wenn dann niemand am Empfang ist?'
+  expect(pageQuestion(follow,'antalya',late)).toMatchObject({topic:'stay',tip:'lateArrival',city:'antalya'})
+  expect(JSON.parse(safeAiProtocol.prompt({question:follow,language:'de'},[{question:late.text,answer:'Frag das Hotel nach dem späten Check-in.'}])).instructions).toContain('key collection')
+  expect(pageQuestion(follow).tip).toBeUndefined()
+  expect(pageQuestion('Where can I eat in Istanbul?', 'antalya',late).tip).toBeUndefined()
+  expect(pageQuestion('What if the front desk is empty?','antalya',late).tip).toBe('lateArrival')
+})
+it('keeps the district action on a direct comparison without carrying it to an unrelated place',()=>{
+  const hotel=pageQuestion('Taksim Hotel Istanbul')
+  expect(pageQuestion('Which side would suit me if I like browsing shops?', 'istanbul',hotel)).toMatchObject({topic:'stay',district:'Taksim'})
+  expect(pageQuestion('Which side should I stay on in Izmir?', 'istanbul',hotel).district).toBeUndefined()
+  expect(pageQuestion('Is there a museum nearby?', 'istanbul',hotel).district).toBeUndefined()
+})

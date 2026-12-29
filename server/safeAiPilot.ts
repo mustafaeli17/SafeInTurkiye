@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { tripConstraint } from '../src/lib/safeAiTrip.js'
+import { asksAboutEmptyDesk, tripConstraint } from '../src/lib/safeAiTrip.js'
 import { isSquareHotelSearch } from '../src/lib/safeAiDistrict.js'
 import { searchLanguages, type SearchLanguage } from '../src/lib/searchLocales.js'
 import { pilotQuestionAllowed, pilotTopics, safePilotText, type PilotAnswer } from '../src/lib/safeAiRules.js'
@@ -37,7 +37,7 @@ function parse(body:unknown):Question|null {
 const voice:Record<SearchLanguage,string> = {
   tr:'Doğal Türkçeyle sen diye hitap et. İki kısa cümlede somut bir öneri ver ve neden işe yarayacağını söyle. Önceki konuyu tekrarlama. Örneğin çocukla gezerken kısa bir mola öner. İngilizce terim, menü adı veya birebir çeviri kullanma.',
   en:'Write like a helpful local in two short sentences, under thirty-five words total. Start with a concrete action. For an itinerary, explain what to do first and what to pair nearby, without giving times or distances. Omit named venues and follow-up offers.',
-  de:'Sprich den Gast mit „du“ an. Beispiel: Sag dem Hotel, wann du ankommst. Frag vorab, wie du bei einer späten Ankunft deinen Schlüssel bekommst. Keine Notausgänge oder Öffnungszeiten erfinden.',
+  de:'Sprich den Gast mit „du“ an. Beispiel: Sag dem Hotel, wann du ankommst. Frag vorab, wie du bei einer späten Ankunft deinen Schlüssel bekommst. Schreib kurz und natürlich. Verwende „den Schlüssel abholen“ statt erfundener Fachbegriffe. Keine Öffnungszeiten oder Notfälle erwähnen.',
   fr:'Vouvoyez la personne avec naturel. Préférez des phrases courtes et des verbes concrets.',
   es:'Habla de tú en un español cercano y sencillo. Evita las traducciones literales.',
   ar:'اكتب بالعربية الفصحى المبسطة وبأسلوب ودود ومباشر، وتجنب الترجمة الحرفية.',
@@ -47,7 +47,7 @@ const voice:Record<SearchLanguage,string> = {
 
 const tripAdvice = {
   earlyDeparture:'Topic stay. Suggest arranging checkout and key return the evening before and allowing extra time for airport transport. No schedules, numbers, fees or opening times.',
-  lateArrival:'Topic stay. Suggest telling the hotel your expected arrival beforehand, arranging a late check-in and confirming key collection. Do not describe opening times or prices.',
+  lateArrival:'Topic stay. For an unattended desk ask the hotel beforehand where to pick up the key. Suggest telling the hotel your expected arrival beforehand, arranging a late check-in and confirming key collection. Do not describe opening times or prices.',
   fewTransfers:'Topic transit. Start with origin, destination and departure time. Compare routes by changes, then walking. Do not name stops, lines or timetables.',
   tourPickup:'Topic tours. Check whether pickup includes your area, the meeting point and the return arrangements with the operator.',
   findCafe:'Topic nearby. Search around the hotel by area and pick the café category. GPS is optional.',
@@ -55,7 +55,9 @@ const tripAdvice = {
 function prompt(input:Question,context?:RecentPair[]):string {
   const language = input.language
   const squareStay = isSquareHotelSearch(input.question)
-  const tip = tripConstraint(input.question)?.tip
+  const preceding = context?.at(-1)?.question
+  const desk = preceding && asksAboutEmptyDesk(input.question) && tripConstraint(preceding)?.tip==='lateArrival'
+  const tip = desk ? 'lateArrival' : tripConstraint(input.question)?.tip
   const body = JSON.stringify({
     model, store:false, max_output_tokens:maxOutput, reasoning:{effort:'none'},
     instructions:[
