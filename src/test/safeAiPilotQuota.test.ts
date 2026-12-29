@@ -25,7 +25,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
   `)
   await db.exec(await readFile('supabase/migrations/20261228212848_safe_ai_owner_trial_meter.sql', 'utf8'))
-  await db.exec(await readFile('supabase/migrations/20261229000100_safe_ai_usage_outcomes.sql', 'utf8'))
+  await db.exec(await readFile('supabase/migrations/20261229000726_safe_ai_usage_outcomes.sql', 'utf8'))
   const { rows } = await db.query<{ sql: string }>(
     'select pg_get_functiondef($1::regprocedure) as sql', [rpc],
   )

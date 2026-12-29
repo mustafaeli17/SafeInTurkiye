@@ -1,4 +1,4 @@
--- Applies after the owner meter and 20261229000100_safe_ai_usage_outcomes.sql.
+-- Applies after the owner meter and 20261229000726_safe_ai_usage_outcomes.sql.
 -- The migration is the single source of truth. Do not reapply the draft.
 -- Read-only counters for authorized database operators. No questions or secrets.
 select count(*) as attempts, count(r.dispatch_id) as acknowledgements,
