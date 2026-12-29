@@ -127,7 +127,10 @@ export function visitorHandler(env:Env, request:typeof fetch, now:()=>number=Dat
       // No automatic re-dispatch, refund or paid fallback, even on 429.
       if(!parsed||!await rpc('finish',{
         p_dispatch,p_input:parsed.inputTokens,p_output:parsed.outputTokens,p_outcome:parsed.answer?'accepted':'content_rejected',
-      })||!parsed.answer)return guide()
+      }))return guide()
+      // The request finished and its use was accounted for. A rejected
+      // answer is not an outage. Never include the rejected text or retry.
+      if(!parsed.answer)return guide(422)
       return {status:200,body:parsed.answer}
     } catch {return guide()}
   }

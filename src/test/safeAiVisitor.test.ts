@@ -234,7 +234,7 @@ it('only dispatches once for concurrent copies on separate handlers',async()=>{
 it.each([{error:429},{error:500},{missingReceipt:true},{answer:'Guaranteed fare 100 USD'}])('never retries or shows unconfirmed data %#',async options=>{
   await grant()
   const {run,calls}=setup({},options)
-  expect(await run(req)).toEqual({status:503,body:{enabled:false}})
+  expect(await run(req)).toEqual({status:options.answer?422:503,body:{enabled:false}})
   expect(calls()).toHaveLength(1)
   expect((await setup().run(req)).status).toBe(503)
 })

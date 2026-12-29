@@ -12,6 +12,17 @@
   scroll-margin-top: 77px; width: min(1240px, calc(100% - 48px));
   margin: 12px auto 0;
 }
+
+.sai-places { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere }
+.sai-pick-label { color: #435878; margin-top: 3px; font-size: .86em; font-weight: 650 }
+.sai-places ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px }
+.sai-places li { padding: 10px 14px; border: 1px solid #d5e7fc; border-radius: 15px; background: #f5faff }
+.sai-places li a { color: #064ead; font-weight: 720; display: flex; align-items: center; gap: 6px; min-height: 34px }
+.sai-places li p { font-size: .94em; margin: 2px 0 0 }
+.sai-places svg { flex: none }
+.sai-places-link { border-radius: 22px; background: #065fcf; color: white; font-size: .96em; font-weight: 650;
+  display: inline-flex; gap: 6px; align-items: center; justify-self: start; padding: 9px 16px; min-height: 44px; flex-wrap: wrap }
+[dir="rtl"] .sai-places-link svg { transform: scaleX(-1) }
 .sai :where(button,a,label) { font-weight: 650 }
 .sai :is(button,select,a,summary) { cursor: pointer; touch-action: manipulation }
 .sai :is(button,a) { transition: background-color .18s, color .18s, box-shadow .18s, transform .18s }

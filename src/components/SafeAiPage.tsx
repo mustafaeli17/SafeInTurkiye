@@ -19,6 +19,10 @@ import { useVisitorConsent } from './useVisitorConsent'
 import { practicalAnswer } from '../services/safeAiPractical'
 import { SafeAiCurrency } from './SafeAiCurrency'
 import { currencyFollowUp, safeAiCurrencyQuery } from '../services/safeAiCurrency'
+import { helloReply, askArea } from '../data/safeAiConversation'
+import { mealBudget } from '../services/safeAiMealBudget'
+import { SafeAiMealBudget } from './SafeAiMealBudget'
+import { SafeAiDistrictAnswer } from './SafeAiDistrictAnswer'
 import { SafeAiDining } from './SafeAiDining'
 import { safeDiningQuery } from '../services/safeAiDining'
 import { SafeAiTaxi } from './SafeAiTaxi'
@@ -37,6 +41,7 @@ function Brand() {
 export function Answer({ lang, turn }: { lang: SearchLanguage; turn: GuideTurn }) {
   const copy = safeAiPageCopy[lang]
   const { topic, city } = turn
+  if (turn.district) return <SafeAiDistrictAnswer lang={lang} turn={turn}/>
   const place=publicCities.find(item=>item.slug===city)
   const sights=place && ('places' in place && Array.isArray(place.places) ? place.places : cityNames[place.name as keyof typeof cityNames]?.highlights.map(item=>item.name))
   const highlights=sights?.length?<p><bdi>{sights.slice(0,3).join(' · ')}</bdi></p>:null
@@ -140,16 +145,18 @@ function TrialQuestion({ lang, turn, resolve }: {
 }
 
 function answerOptions(current:GuideTurn | undefined, lang:SearchLanguage, allowPilot:boolean) {
+  const hello=current && helloReply(current.text,lang)
+  const meal=current?.text ? mealBudget(current.text) : undefined
   const practical = current?.text ? practicalAnswer(current.text,lang) : undefined
   const trip=current?.topic==='taxi'?safeTaxiTrip(current.text):null
   const numeric=current?.text && safeAiCurrencyQuery(current.text)
-  const dining=current?.topic==='dining' && safeDiningQuery(current.text,current.city)
-  const canAsk = current && !numeric && !trip && !dining && !practical && !needsCity(current)
+  const dining=current?.topic==='dining' && (current.coastFollowUp || safeDiningQuery(current.text,current.city))
+  const canAsk = current && !hello && !meal && !current.outing && !numeric && !trip && !dining && !practical && !needsCity(current)
     && current.topic !== 'private' && (visitorBuild
       ? !current.visitDetails?.length && !['currency','exchange','ferry','emergency','earthquake','lostCard','booking','bookingLink',
           'departures','openingHours','availability','meter','balloons'].includes(current.topic) && visitorQuestionAllowed(current.text)
       : allowPilot && pilotBuild && pilotQuestionAllowed(current.text))
-  return {practical, trip, numeric, dining, canAsk}
+  return {hello, meal, practical, trip, numeric, dining, canAsk}
 }
 
 export default function SafeAiPage(props: Props) {
@@ -168,7 +175,7 @@ function SafeAiConversation({ lang, city, initialQuery = '', allowPilot = false 
   const [turnNumber, setTurnNumber] = useState(0)
   const screen = useRef<HTMLDivElement>(null)
   const area = located || city || ''
-  const {practical, trip, numeric, dining, canAsk} = answerOptions(current,lang,allowPilot)
+  const {hello, meal, practical, trip, numeric, dining, canAsk} = answerOptions(current,lang,allowPilot)
   const session = useVisitorConsent(lang)
   const permission = visitorConsent[lang]
   const submittedHere = useRef(false)
@@ -270,11 +277,16 @@ function SafeAiConversation({ lang, city, initialQuery = '', allowPilot = false 
             <img className="sai-avatar" src={mark} alt="Safe AI" width="36" height="36"/>
             <div className="sai-answer">
               {matched && <p className="sai-trial-note">{trialCopy[lang][3]}</p>}
-              {numeric ? <SafeAiCurrency question={current.text} lang={lang}/>
+              {hello ? <p>{hello}</p>
+              : meal ? current.district && current.topic==='dining'
+                ? <SafeAiDistrictAnswer lang={lang} turn={current}><SafeAiMealBudget lang={lang} conversion={meal}/></SafeAiDistrictAnswer>
+                : <><SafeAiMealBudget lang={lang} conversion={meal}/>
+                  <a className="sai-action" href={localizePath(sectionPath('food')+(current.city?'?city='+current.city:''),lang)}>{guideCopy[lang].tools.food} <ArrowUpRight size={17} aria-hidden="true"/></a></>
+              : numeric ? <SafeAiCurrency question={current.text} lang={lang}/>
               : trip ? <SafeAiTaxi key={turnNumber} {...trip} lang={lang}/>
-              : dining ? <SafeAiDining question={current.text} lang={lang}/>
+              : dining ? <SafeAiDining question={current.coastFollowUp?'restaurant '+current.text:current.text} lang={lang}/>
               : practical ? <DirectReply lang={lang} reply={practical} city={practical.city || current.city}/> : needsCity(current) ? <>
-                <p>{copy.whichCity}</p>
+                <p>{current.outing ? askArea[lang] : copy.whichCity}</p>
                 <div className="sai-cities" role="group" aria-label={copy.city}>
                   {publicCities.map(item => <button type="button" key={item.slug} onClick={() => chooseCity(item.slug)}>
                     {cityDisplayName(item.name, lang)}

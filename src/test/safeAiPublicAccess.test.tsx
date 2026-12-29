@@ -42,6 +42,34 @@ it.each(pilotSamples)('an anonymous $lang visitor can consent and see a single a
   expect(fallback).not.toContain(pilotCopy[lang].generated)
 })
 
+it('shows verified options and the same district search with or without a generated introduction',()=>{
+  const render=()=>renderToStaticMarkup(<SafeAiPage lang="en" initialQuery="Taksim hotel"/>)
+  for(const state of ['offer',{language:'en',topic:'stay',answer:'Pick Taksim Square for the shops, or Gezi Park for a walk.'}] as const) {
+    turn.state=state
+    const html=render()
+    expect(html).toContain('Sofitel Istanbul Taksim')
+    expect(html).toContain('Gezi Hotel Bosphorus')
+    expect(html).toContain('/hotels?city=istanbul&amp;q=Taksim')
+    expect(html).not.toContain('Explore hotels in your preferred area')
+    if(state!=='offer')expect(html).toContain(pilotCopy.en.generated)
+  }
+})
+it.each([
+  ['Hello','How can I help you explore Türkiye?'],
+  ['I’m in my hotel and bored. What can I do?', 'Where are you staying?'],
+  ['I have only ten pounds, what can I eat in Taksim?', '/restaurants?city=istanbul&amp;q=Taksim'],
+  ['I’m bored at my hotel in Sisli', 'Cevahir'],
+])('resolves %s from the guide, without sending to a model', (initialQuery,expected)=>{
+  const html=renderToStaticMarkup(<SafeAiPage lang="en" initialQuery={initialQuery}/>)
+  expect(html).toContain(expected)
+  expect(html).not.toContain(visitorConsent.en.allow)
+  expect(html).not.toContain(pilotCopy.en.blocked)
+  if(initialQuery.includes('ten pounds')){
+    expect(html).toContain('Kızılkayalar')
+    expect(html).toContain('GBP')
+  }
+})
+
 it.each(['Acil yardım','Deprem anında ne yapmalıyım?','112','100 dolar kaç TL eder?',
   'İstanbul’da nerede döviz bozdurabilirim?', 'İstanbul’da müzenin bilet fiyatı 30 lira mı?',
   'İstanbul’da deniz kenarında nerede yemek yiyebilirim?', 'example@example.com',

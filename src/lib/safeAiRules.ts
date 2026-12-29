@@ -69,9 +69,12 @@ function hasUnverifiedClaim(text:string, language:SearchLanguage) {
 export function safePilotText(value:unknown, language:SearchLanguage):value is string {
   if(typeof value !== 'string'||value.trim().length<12||value.length>580) return false
   const text = value.normalize('NFKC')
-  return matchesLanguage(text,language) && !hasUnverifiedClaim(text,language) && pilotQuestionAllowedAnswer(text)
+  // In English, “Try a …” is a suggestion, not a quoted lira amount.
+  // Never strip a number, symbol, uppercase ISO code or any other claim.
+  const checked=language==='en' ? text.replace(/\b[Tt]ry (?=(?:an?|the|asking|looking|walking|checking|comparing|visiting)\b)/g,'') : text
+  return matchesLanguage(text,language) && !hasUnverifiedClaim(text,language) && pilotQuestionAllowedAnswer(checked)
 }
-// This pilot has one turn, no follow-up tools and no conversation history.
+// A reply cannot promise a future action or claim tool access.
 const unsupportedOffer = /\b(?:tell me|share (?:your|the)|i(?:['’]ll| can) (?:help|estimate|calculate|suggest|book)|bana (?:söyle|yaz)|hesaplayabilirim|sag mir|ich kann dir|dites-moi|je peux|dime (?:dónde|tu)|puedo (?:calcular|ayudarte))\b|(?:если (?:дадите|скажете|укажете|пришл[её]те)|подскажу|я (?:могу|рассчитаю))|(?:أخبرني|سأحسب|يمكنني أن)|(?:告诉我|我(?:就)?(?:能|可以|会)帮|我来(?:帮|算)|我可以(?:估算|计算))/iu
 function pilotQuestionAllowedAnswer(text:string) {
   if (unsafe.test(text)||unsupportedOffer.test(text)||restrictedTopic(text)||hasPrivateData(text))return false

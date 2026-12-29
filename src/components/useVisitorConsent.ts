@@ -8,7 +8,7 @@ import { requestVisitorAnswer, visitorBuild } from '../services/safeAiVisitor'
 const storageKey = 'safe-ai:tab-permission:v2'
 const lifetime = 60 * 60 * 1000
 type Choice = { mode: 'allow' | 'decline'; since: number }
-type ResponseState = { lang: SearchLanguage; result: 'pending' | 'blocked' | PilotAnswer }
+type ResponseState = { lang: SearchLanguage; result: 'pending' | 'blocked' | 'review' | PilotAnswer }
 
 function valid(choice?: Choice) {
   if (!choice || (choice.mode !== 'allow' && choice.mode !== 'decline') || !Number.isSafeInteger(choice.since)) return false
@@ -88,11 +88,12 @@ export function useVisitorConsent(lang: SearchLanguage) {
     const controller = new AbortController()
     pending.current = controller
     setReply({lang, result:'pending'})
-    void requestVisitorAnswer(question, lang, controller.signal, context).then(result => {
+    let fallback:'review'|'blocked'='blocked'
+    void requestVisitorAnswer(question, lang, controller.signal, context, ()=>{fallback='review'}).then(result => {
       if (controller.signal.aborted) return
       pending.current = null
       if (result) setRecent(rememberPair(context,{question,answer:result.answer},lang))
-      setReply({lang, result:result ?? 'blocked'})
+      setReply({lang, result:result ?? fallback})
     })
   }
 

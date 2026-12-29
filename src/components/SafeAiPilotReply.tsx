@@ -10,6 +10,8 @@ import { pilotAccess, requestPilotAnswer } from '../services/safeAiPilot'
 import { visitorAvailable } from '../services/safeAiVisitor'
 import type { VisitorSession } from './useVisitorConsent'
 import { ferrySchedule, type GuideTurn } from '../services/safeAiPage'
+import { SafeAiDistrictAnswer } from './SafeAiDistrictAnswer'
+import { reviewed } from '../data/safeAiConversation'
 import { GuideSource } from './SafeAiPanel'
 
 const sections = {taxi:'taxi',transit:'transit',pharmacy:'nearme',currency:'currency',nearby:'nearme',
@@ -74,6 +76,7 @@ export function SafeAiPilotReply({lang,turn,children,visitor}:{lang:SearchLangua
     if(!signal.aborted)setState(result??'blocked')
   }
   if(state==='pending')return <p role="status" className="sai-trial-note">{guideCopy[lang].loading}</p>
+  if(typeof state==='object' && turn.district)return <SafeAiDistrictAnswer lang={lang} turn={turn} answer={state.answer}/>
   if(typeof state==='object')return <DirectReply lang={lang} city={turn.city} generated guideTopic={turn.topic} cafe={turn.tip==='findCafe'}
     reply={{answer:state.answer,topic:state.topic,source:turn.topic==='ferry'?ferrySchedule(lang):undefined}}/>
   return <>
@@ -85,6 +88,7 @@ export function SafeAiPilotReply({lang,turn,children,visitor}:{lang:SearchLangua
       </div>
     </div>}
     <strong className="sai-mode">{copy.guide}</strong>
+    {state==='review' && <p role="status" className="sai-trial-note">{reviewed[lang]}</p>}
     {children}
     {state==='blocked' && <p role="status" className="sai-trial-note">{copy.blocked}</p>}
     {state==='offer' && (!visitor || visitor.mode==='allow') && <div className="sai-trial">

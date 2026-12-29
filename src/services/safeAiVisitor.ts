@@ -30,7 +30,7 @@ export function visitorAvailable(signal:AbortSignal) {
   return status(signal,false).catch(()=>false)
 }
 
-export async function requestVisitorAnswer(question:string,language:SearchLanguage,lifetime:AbortSignal,context:RecentPair[]=[]):Promise<PilotAnswer|null>{
+export async function requestVisitorAnswer(question:string,language:SearchLanguage,lifetime:AbortSignal,context:RecentPair[]=[],onReview?:()=>void):Promise<PilotAnswer|null>{
   if(!visitorQuestionAllowed(question)||lifetime.aborted)return null
   if(context.length&&!validContext(context,language))return null
   try {
@@ -41,6 +41,7 @@ export async function requestVisitorAnswer(question:string,language:SearchLangua
         ...(context.length?{'X-Safe-AI-Context':recentConsent}:{})},
       body:JSON.stringify({question,language,...(context.length?{context}:{})}),
     })
+    if(res.status===422 && !signal.aborted)onReview?.()
     const response=res.ok?await res.json():null
     if(signal.aborted || response?.language!==language || !pilotTopics.includes(response.topic)
       || !safePilotText(response.answer,language))return null

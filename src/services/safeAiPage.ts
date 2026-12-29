@@ -7,12 +7,16 @@ import { distanceInMeters } from './nearbyPlaces'
 import { hasPrivateData, localTopic, type SafeTopic } from './safeGuide'
 import { searchCityMentions, normalizeSearchText } from './searchCities'
 import { safeDiningIntent } from './safeAiDining'
+import { districtOf, type District } from '../lib/safeAiDistrict'
 import { museumDetails } from './safeAiVisit'
 import type { VisitDetail } from '../data/safeAiVisitCopy'
 
 export const suggestions = ['taxi', 'transit', 'exchange', 'pharmacy', 'visit', 'dining', 'stay', 'tours', 'discover', 'urgent'] as const
 export type GuideTurn = {
   text: string
+  district?: District
+  outing?: boolean
+  coastFollowUp?: boolean
   visitDetails?: VisitDetail[]
   museumMeal?: boolean
   tip?: Tip
@@ -80,7 +84,23 @@ export function pageQuestion(value: string, selected = '', pending?: GuideTurn):
   const example = examples.get(normalized)
   // Keep the original words and also match Turkish locatives typed without an apostrophe.
   const mentions = searchCityMentions(normalizeSearchText(text).replace(/\b([a-z]{3,})[dt][ae]\b/g, '$& $1'))
-  const city = (topic && citiesByTopic[topic]) || (mentions.length > 1 ? '' : mentions[0] || selected)
+  const district = districtOf(text)
+  const city = (topic && citiesByTopic[topic]) || (mentions.length > 1 ? '' : mentions[0] || (district ? 'istanbul' : selected))
+  const detail = city==='istanbul' && district ? {district} : {}
+  const query = normalizeSearchText(text)
+  if (!topic && city==='istanbul' && pending?.city==='istanbul' && pending.topic==='dining' &&
+    (pending.coastFollowUp || safeDiningIntent(pending.text)) &&
+    /^(?:(?:peki|ya|and|what about|how about|et|und|y|а|وماذا عن|那)\s*)?(?:(?:a |the )?(?:sea view|view|rooftop|waterfront|by the sea|seaside)|(?:deniz )?manzarali|deniz kenarinda|sahilde|avec vue|en bord de mer|mit meerblick|con vistas|с видом|у моря|مع اطلالة|على البحر|海景|海边)(?: one| instead|呢)?[?？.! ]*$/u.test(query) &&
+    safeDiningIntent('restaurant '+text)) return {text,topic:'dining',city,coastFollowUp:true}
+  if (!topic && pending && needsCity(pending) && (pending.topic==='stay' || pending.topic==='dining' || pending.topic==='visit')
+    && district && /^(?:(?:i am in|i['’]m in|in|istanbul)\s+)?(?:sisli|taksim|шишли|таксим|تقسيم|شيشلي|塔克西姆|希什利)(?:[,\s]+istanbul)?[.! ]*$/u.test(query)) {
+    return {text,topic:pending.topic,outing:pending.outing,city,...detail}
+  }
+  if ((!topic || topic==='nearby' || topic==='sights') &&
+    /\bbored\b|canim sikil|langweilig|je m['’]ennuie|me aburro|скучно|اشعر بالملل|أشعر بالملل|无聊/.test(query) &&
+    !/emergency|police|lost|cancel|pay|taxi|airport|sick|illness|passport|safety|train|medicine|scam|refund|taksi|kayip|iptal|hastay|pasaport|kaza/.test(query)) {
+    return {text,topic:'visit',outing:true,city,...detail}
+  }
   if (example === 'ferry' || ((!topic || topic === 'transit') &&
     /^(?:istanbul)?eminonu(?:nden|den|ndan)?kadikoy(?:e|a)?(?:vapur(?:u|la)?|nasilgid(?:erim|ilir|ebilirim)|ferry)?$/.test(normalized))) {
     return { text, topic: 'ferry', city: 'istanbul' }
@@ -104,11 +124,11 @@ export function pageQuestion(value: string, selected = '', pending?: GuideTurn):
       && !/\b(?:hotel\w*|otel\w*|taxi|taksi|metro|restaurant\w*|restoran\w*)\b|餐厅|مطعم|ресторан/.test(q)) {
       return {text, topic:'visit', city, museumMeal:true}
     }
-    if (/\b(?:hotel\w*|otel\w*|konakla\w*|kalabilirim|hostels?|stay|alojamiento|unterkunft|ubernachten|hebergement)\b|отел|гостиниц|فندق|فنادق|酒店|住宿|住在?哪[里儿个]/.test(q)) return {text, topic:'stay', city}
-    if (/\b(?:restoran\w*|restaurant\w*|lokanta\w*|yemek|kahvalti|eat|dining|comer|essen|manger)\b|ресторан|поесть|مطعم|مطاعم|餐厅|吃饭/.test(q)) return {text, topic:'dining', city}
+    if (/\b(?:hotel\w*|otel\w*|konakla\w*|kalabilirim|hostels?|stay|alojamiento|unterkunft|ubernachten|hebergement)\b|отел|гостиниц|فندق|فنادق|酒店|住宿|住在?哪[里儿个]/.test(q)) return {text, topic:'stay', city,...detail}
+    if (/\b(?:restoran\w*|restaurant\w*|lokanta\w*|yemek|yiyebil\w*|kahvalti|eat|dining|comer|essen|manger)\b|ресторан|поесть|مطعم|مطاعم|餐厅|吃饭/.test(q)) return {text, topic:'dining', city,...detail}
     if (/\b(?:turlar\w*|tur|turu|tours?|excursi\w*|fuhrungen|visites? guidees?)\b|экскурс|جولات|جولة|旅行团|一日游/.test(q)) return {text, topic:'tours', city}
     if (/sehir rehberi|kesfedebil|city guide|stadtfuhrer|guide de la ville|guia de la ciudad|гид по городу|دليل المدينة|城市指南/.test(q)) return {text, topic:'discover', city}
-    if (/\b(?:muze\w*|museum\w*|museo\w*|musee\w*|aktivite\w*|activities|sehenswurdigkeit\w*|besichtigen)\b|gezilecek yer|nere(?:yi|leri) gez|музе|متحف|متاحف|博物馆|景点/.test(q)) return {text, topic:'visit', city}
+    if (/\b(?:muze\w*|museum\w*|museo\w*|musee\w*|aktivite\w*|activities|sehenswurdigkeit\w*|besichtigen)\b|gezilecek yer|nere(?:yi|leri) gez|музе|متحف|متاحف|博物馆|景点/.test(q)) return {text, topic:'visit', city,...detail}
   }
   if ((!topic || topic === 'nearby' || topic === 'currency') &&
     /(?:doviz(?:ci|buro|bozdur)|parabozdur|exchange(?:money|bureau|office)|wechselstube|geldwechseln|bureaudechange|casadecambio|обменник|صرافة|兑换点|换钱)/.test(normalized)) {
