@@ -42,6 +42,14 @@ it.each(pilotSamples)('an anonymous $lang visitor can consent and see a single a
   expect(fallback).not.toContain(pilotCopy[lang].generated)
 })
 
+it.each(pilotSamples.filter(q=>['de','fr','ru','es'].includes(q.lang)))('resolves the $lang action from a specific trip constraint even if the answer is broadly labelled visit',({lang,question,topic,answer})=>{
+  const render=()=>renderToStaticMarkup(<SafeAiPage lang={lang} initialQuery={question}/>)
+  turn.state={language:lang,topic,answer}
+  const actual=render()
+  turn.state={language:lang,topic:'visit',answer}
+  expect(render()).toBe(actual)
+})
+
 it('shows verified options and the same district search with or without a generated introduction',()=>{
   const render=()=>renderToStaticMarkup(<SafeAiPage lang="en" initialQuery="Taksim hotel"/>)
   for(const state of ['offer',{language:'en',topic:'stay',answer:'Pick Taksim Square for the shops, or Gezi Park for a walk.'}] as const) {

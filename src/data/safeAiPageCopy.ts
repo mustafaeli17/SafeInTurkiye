@@ -396,52 +396,60 @@ export const safeAiPageCopy: Record<SearchLanguage, Record<PageLabel, string>> =
   },
 };
 
-export type Tip = 'lateArrival' | 'fewTransfers' | 'tourPickup' | 'findCafe'
+export type Tip = 'earlyDeparture' | 'lateArrival' | 'fewTransfers' | 'tourPickup' | 'findCafe'
 
 export const travelTips: Record<SearchLanguage, Record<Tip, string>> = {
   tr: {
+    earlyDeparture:'Bir gece önce otelle çıkış işlemlerini ve anahtarı nereye bırakacağını netleştir. Havalimanına gidişini planlarken bekleme ve bagaj için pay bırak.',
     lateArrival:'Tahmini varış saatini otele bildir ve o saatte giriş yapabileceğini teyit et. Resepsiyon kapanıyorsa anahtarı nasıl alacağını önceden sor.',
     fewTransfers:'Başlangıç noktanı, gideceğin yeri ve yola çıkacağın saati gir. Önerilen rotaları karşılaştırıp en az aktarma gerektireni seç.',
     tourPickup:'Turun otelinden alım içerip içermediğini kontrol et. Buluşma noktasına kendin gideceksen rezervasyondan önce oraya nasıl ulaşacağına bak.',
     findCafe:'Konumunu paylaşman gerekmiyor. Yakınımda bölümüne otelinin bulunduğu semti yaz, Kafe kategorisini seç ve ara.',
   },
   en: {
+    earlyDeparture:'Ask the hotel the night before how to check out and where to leave your key. Arrange your airport transfer with extra time for luggage and waiting.',
     lateArrival:'Tell the hotel when you expect to arrive and ask whether you can check in that late. If reception will be closed, ask how to get your key.',
     fewTransfers:'Enter your starting point, destination and departure time. Compare the suggested routes and pick the one with the fewest changes.',
     tourPickup:'Check whether the tour includes pickup from your hotel. If you need to get to a meeting point, plan that part of the trip before booking.',
     findCafe:'You can keep your location private. In Near Me, type the neighbourhood around your hotel, select Cafés and search.',
   },
   de: {
+    earlyDeparture:'Kläre am Vorabend mit dem Hotel, wie du auscheckst und den Schlüssel zurückgibst. Plane für die Fahrt zum Flughafen etwas Zeit für Gepäck und mögliche Wartezeiten ein.',
     lateArrival:'Sag dem Hotel, wann du ankommst, und frag, ob du so spät noch einchecken kannst. Falls die Rezeption dann geschlossen ist, klär vorab, wie du an deinen Schlüssel kommst.',
     fewTransfers:'Gib Start, Ziel und Abfahrtszeit ein. Vergleiche die Verbindungen und wähle die, bei der du am seltensten umsteigen musst.',
     tourPickup:'Frag vor der Buchung, ob du am Hotel abgeholt wirst. Falls nicht, prüfe, wie du zum Treffpunkt kommst.',
     findCafe:'Du musst deinen Standort nicht teilen. Gib das Viertel deines Hotels ein, wähle die Kategorie Cafés und starte die Suche.',
   },
   fr: {
+    earlyDeparture:'La veille, demandez à l’hôtel comment régler votre départ et où laisser la clé. Prévoyez une marge pour les bagages et l’attente lors du trajet vers l’aéroport.',
     lateArrival:'Prévenez l’hôtel de votre heure d’arrivée et demandez si vous pourrez encore vous enregistrer. Si la réception est fermée, vérifiez comment récupérer votre clé.',
     fewTransfers:'Indiquez votre point de départ, votre destination et votre heure de départ. Comparez les itinéraires et choisissez celui qui comporte le moins de correspondances.',
     tourPickup:'Vérifiez si le prestataire vient vous chercher à votre hôtel. Sinon, regardez comment rejoindre le point de rendez-vous avant de réserver.',
     findCafe:'Vous pouvez garder la géolocalisation désactivée. Saisissez le quartier de votre hôtel, choisissez la catégorie Cafés et lancez la recherche.',
   },
   es: {
+    earlyDeparture:'La noche anterior, pregunta en el hotel cómo hacer la salida y dónde dejar la llave. Al organizar el traslado al aeropuerto, deja margen para las maletas y las esperas.',
     lateArrival:'Avísale al hotel a qué hora llegarás y pregunta si podrás entrar a esa hora. Si la recepción estará cerrada, confirma cómo recoger la llave.',
     fewTransfers:'Introduce el origen, el destino y la hora de salida. Compara las rutas y elige la que tenga menos transbordos.',
     tourPickup:'Comprueba si la excursión incluye la recogida en tu hotel. Si tienes que ir al punto de encuentro por tu cuenta, mira cómo llegar antes de reservar.',
     findCafe:'Puedes buscar sin compartir tu ubicación. Escribe el barrio de tu hotel, selecciona la categoría de cafeterías e inicia la búsqueda.',
   },
   ar: {
+    earlyDeparture:'اسأل الفندق في الليلة السابقة عن إجراءات المغادرة ومكان تسليم المفتاح. خصّص وقتًا إضافيًا للأمتعة والانتظار عند ترتيب رحلتك إلى المطار.',
     lateArrival:'أخبر الفندق بموعد وصولك واسأل إن كان بإمكانك تسجيل الدخول في ذلك الوقت. إذا كان مكتب الاستقبال مغلقًا، فاسأل كيف تستلم المفتاح.',
     fewTransfers:'أدخل نقطة الانطلاق والوجهة ووقت المغادرة. قارن بين المسارات واختر ما يتطلب أقل عدد من التنقلات بين وسائل النقل.',
     tourPickup:'تأكد من أن الجولة تشمل اصطحابك من الفندق. إذا كان عليك الوصول إلى نقطة اللقاء بنفسك، فتحقق من طريقة الوصول قبل الحجز.',
     findCafe:'لا حاجة إلى مشاركة موقعك. اكتب اسم الحي الذي يقع فيه فندقك، ثم اختر فئة المقاهي وابدأ البحث.',
   },
   ru: {
+    earlyDeparture:'Вечером уточните в отеле, как оформить выезд и куда вернуть ключ. Запланируйте поездку в аэропорт с запасом времени на багаж и ожидание.',
     lateArrival:'Сообщите отелю, когда приедете, и уточните, сможете ли вы заселиться так поздно. Если стойка регистрации будет закрыта, спросите, как получить ключ.',
     fewTransfers:'Укажите пункт отправления, пункт назначения и время выезда. Сравните варианты и выберите маршрут с наименьшим числом пересадок.',
     tourPickup:'Уточните, заберут ли вас из отеля. Если до места встречи нужно добираться самостоятельно, проверьте маршрут до бронирования.',
     findCafe:'Включать геолокацию не нужно. Введите район, где находится ваш отель, выберите категорию «Кафе» и запустите поиск.',
   },
   zh: {
+    earlyDeparture:'前一晚向酒店确认退房手续和还钥匙的方式。提前安排去机场的交通，给行李和等车留出时间。',
     lateArrival:'提前告诉酒店你大概几点到，确认到时能否办理入住。如果前台已经下班，记得问清楚怎么取钥匙。',
     fewTransfers:'输入出发地、目的地和出发时间，比较推荐路线，选一条换乘次数最少的。',
     tourPickup:'预订前先问清楚是否到酒店接人。如果需要自行前往集合地点，先查一下从酒店怎么过去。',

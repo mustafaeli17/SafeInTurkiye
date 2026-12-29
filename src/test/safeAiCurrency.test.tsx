@@ -16,6 +16,10 @@ describe('currency questions', () => {
     ['Combien valent 1 200,50 francs suisses en livres turques ?', 1200.5, 'CHF', 'TRY'],
     ['¿Cuántas liras turcas son 50 dólares?', 50, 'USD', 'TRY'],
     ['أنا في أنطاليا، كيف أعرف كم ليرة تركية تساوي مئة يورو اليوم؟', 100, 'EUR', 'TRY'],
+    ['كم تساوي 100 دولار بالليرة التركية؟', 100, 'USD', 'TRY'],
+    ['كم تساوي ١٠٠ دولار أمريكي باللّيرة التركية؟', 100, 'USD', 'TRY'],
+    ['حوِّل ١٠٠ يورو إلى الليرة التركية', 100, 'EUR', 'TRY'],
+    ['كم تساوي ١٠٠ ليرة تركية بالدولار؟', 100, 'TRY', 'USD'],
     ['كم ليرة تساوي ١٬٠٠٠٫٥٠ دولار؟', 1000.5, 'USD', 'TRY'],
     ['كم يورو يساوي ۲۵۰ ريال سعودي؟', 250, 'SAR', 'EUR'],
     ['Сколько лир за 2 000,50 долларов?', 2000.5, 'USD', 'TRY'],
@@ -32,7 +36,7 @@ describe('currency questions', () => {
   })
 
   it.each([
-    'Nerede döviz bozdurabilirim?', '100 TL', 'USD to TRY', '100 USD to GBP and EUR',
+    'Nerede döviz bozdurabilirim?', '100 TL', 'كم تساوي ١٠٠ دولار بالليرة اللبنانية؟', 'كم تساوي 100 دولار بالليرة السورية؟', 'USD to TRY', '100 USD to GBP and EUR',
     '100 EUR plus 20 USD in lira', '100 EUR to euros', '0 € in TRY', '-50 dollars in TRY',
     '1.23.45 USD to TL', '1,200,50 EUR in TRY', '2 50 € to TL', '.50 USD to TRY',
     '100 yen in lira', '¥100 to EUR', '100 Canadian dollars to TRY', '100 dollars tomorrow in lira',

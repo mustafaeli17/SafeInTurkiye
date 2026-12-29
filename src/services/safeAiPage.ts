@@ -8,6 +8,7 @@ import { hasPrivateData, localTopic, type SafeTopic } from './safeGuide'
 import { searchCityMentions, normalizeSearchText } from './searchCities'
 import { safeDiningIntent } from './safeAiDining'
 import { districtOf, type District } from '../lib/safeAiDistrict'
+import { tripConstraint } from '../lib/safeAiTrip'
 import { museumDetails } from './safeAiVisit'
 import type { VisitDetail } from '../data/safeAiVisitCopy'
 
@@ -47,31 +48,6 @@ const citiesByTopic: Partial<Record<SafeTopic, string>> = {
 const localTools = new Set<GuideTurn['topic']>(['taxi','transit','exchange','pharmacy','visit','dining','stay','tours','discover','nearby'])
 export const usesCity = (turn: GuideTurn) => localTools.has(turn.topic)
 export const needsCity = (turn: GuideTurn) => !turn.tip && !turn.city && !turn.visitDetails?.length && usesCity(turn)
-
-// An incidental hotel mention can be a landmark, a pickup point or a destination.
-function tripConstraint(text:string):Pick<GuideTurn,'topic'|'tip'> | undefined {
-  const q=normalizeSearchText(text).normalize('NFC').replace(/[أإآ]/gu,'ا').replace(/[\u064b-\u065f]/gu,'').replace(/[^\p{L}]+/gu,' ').trim()
-  const hotel=/\b(?:hotel\w*|otel\w*|unterkunft|alojamiento|hebergement|check in)\b|отел|гостиниц|فندق|酒店/.test(q)
-  if (/\b(?:kafe\w*|cafe\w*|coffee shop|kaffeehaus)\b|кафе|مقهى|مقاهي|咖啡/.test(q)
-    && /yakin|yaninda|konum|\bnear|location|nearby|standort|nahe|quartier|pres de|geolocalisation|cerca|ubicacion|рядом|поблизости|геолокац|ближай|قريب|بجوار|بالقرب|موقع|附近|定位/.test(q)
-    && !/\b(?:hotel|otel)\w* (?:near|next to|close to|cerca|pres de)|kafe\w* (?:yakin|yaninda)\w* (?:bir )?otel|отел\p{L}* рядом с кафе/u.test(q)){
-    return {topic:'nearby',tip:'findCafe'}
-  }
-  if (!/\b(?:airport|private|hotel) transfers?\b/.test(q)
-    && /aktarma|\btransfers?\b|\bchanges\b|umsteigen|umstieg|correspondance|transbord|пересад|تبديل|تغيير الخط|换乘/.test(q)
-    && /az aktarma|aktarmasiz|fewer|fewest|avoid|minimi|less|wenig|selten|vermeid|eviter|moins|evitar|menos|меньше|миним|без пересад|اقل|تجنب|少|避免|不想/.test(q)){
-    return {topic:'transit',tip:'fewTransfers'}
-  }
-  if (/\b(?:turu?|turlar\w*|tours?|excursi\w*|ausflug|visite guidee)\b|экскурс|جولة|الجولات|一日游|旅行团/.test(q)
-    && /otelden|bulusma|merkezden uzak|pick ?up|meeting point|far from|abhol|treffpunkt|rendez vous|prise en charge|recogida|punto de encuentro|lejos del centro|забер|мест[ао] встреч|اصطحاب|نقطة اللقاء|接送|集合|酒店接/.test(q)){
-    return {topic:'tours',tip:'tourPickup'}
-  }
-  if (hotel && /\b(?:gec|gece|late|spat\w*|tard|tardive|tarde|noche)\b|поздн|ночью|متاخر|ليلا|深夜|很晚|晚到/.test(q)
-    && /giris|varacag|ulasacag|check ?in|arriv|komme|anreis|eincheck|lleg|приед|заезд|засел|وصول|اصل|الدخول|入住|到/.test(q)
-    && !/check ?out|cikis|выезд|退房/.test(q)){
-    return {topic:'stay',tip:'lateArrival'}
-  }
-}
 
 // Keep only the active request. A city-only clarification can complete it once.
 export function pageQuestion(value: string, selected = '', pending?: GuideTurn): GuideTurn {

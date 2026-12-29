@@ -50,3 +50,14 @@ it('retains the waterfront intent only for a clear local clarification',()=>{
   expect(pageQuestion('Peki İzmir’de?','istanbul',sea).coastFollowUp).toBeUndefined()
   expect(pageQuestion('Peki manzaralı?','istanbul').coastFollowUp).toBeUndefined()
 })
+it('keeps safe travel verbs without admitting emergency terms or operating hours',()=>{
+  expect(safePilotText('Comparez les trajets pour trouver facilement le moins de correspondances.', 'fr')).toBe(true)
+  expect(safePilotText('Contact the hotel to ask about late check-in and key pickup.', 'en')).toBe(true)
+  expect(safePilotText('The reception is open every night.', 'en')).toBe(false)
+  expect(safePilotText('Acil durum için hemen yardım çağır.', 'tr')).toBe(false)
+  expect(JSON.parse(safeAiProtocol.prompt({question:'I’m arriving late at my hotel in Antalya. What should I check before I travel?',language:'en'})).instructions).toContain('key collection')
+})
+it.each(['Antalya’da sabah erken uçacağım. Otelden ayrılmadan nelere dikkat etmeliyim?', 'My flight is early. What should I arrange before leaving the hotel in Antalya?'])('recognizes departure rather than arrival for %s',q=>{
+  expect(pageQuestion(q)).toMatchObject({topic:'stay',tip:'earlyDeparture',city:'antalya'})
+  expect(JSON.parse(safeAiProtocol.prompt({question:q, language:'tr'})).instructions).toContain('key return')
+})

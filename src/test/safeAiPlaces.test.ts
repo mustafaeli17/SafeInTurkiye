@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
+import { rankDistrictMatches } from '../lib/discoveryFilters'
 import { discoveryCity } from '../lib/discoveryNavigation'
 import { parseLocalePath, searchLanguages } from '../lib/searchLocales'
 import { sectionFromPath } from '../lib/sectionNavigation'
 import { safeAiPlaces } from '../services/safeAiPlaces'
 
 describe('Safe AI district links', () => {
+  it('favours addresses in the requested district, without dropping nearby matches or changing other searches',()=>{
+    const options = [{address:'Vişnezade, Beşiktaş/İstanbul'}, {address:'Meşrutiyet, Şişli/İstanbul'}, {address:null}, {address:'Harbiye, Sisli, Istanbul'}]
+    const sisli = new URL(safeAiPlaces('visit','Şişli','en').href,'https://www.safeinturkiye.com').searchParams
+    expect(rankDistrictMatches(options, sisli)).toEqual([options[1],options[3],options[0],options[2]])
+    expect(options[0].address).toContain('Beşiktaş')
+    for(const args of ['q=Şişli+İstanbul+attractions','q=Şişli+İstanbul+attractions&city=ankara&lookup=1','q=The+Sisli+Inn&city=istanbul&lookup=1'])
+      expect(rankDistrictMatches(options, new URLSearchParams(args))).toEqual(options)
+  })
   it.each([
     ['stay', 'Taksim', 'stay', 'hotels', 'Sofitel Istanbul Taksim', 'Gezi Hotel Bosphorus'],
     ['dining', 'Taksim', 'food', 'restaurants', 'Kızılkayalar Taksim', 'Kızılkayalar Taksim Pide'],

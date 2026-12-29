@@ -13,7 +13,7 @@ const unsafe = /[\p{Cc}\u202a-\u202e\u2066-\u2069]|(?:https?:|www\.|[\p{L}\d-]+\
 
 // These complete words contain the Turkish emergency or Russian/Arabic pain
 // stems. Keep testing the surrounding text and all other safety rules intact.
-const travelWords = /(?<![\p{L}\p{M}])(?:facile?|небольшое|ألمانيا)(?![\p{L}\p{M}])/giu
+const travelWords = /(?<![\p{L}\p{M}])(?:facile?|facilement|faciliter|facilities|facility|небольшое|ألمانيا)(?![\p{L}\p{M}])/giu
 function restrictedTopic(text:string) {
   return restricted.test(text.replace(travelWords, ' '))
 }

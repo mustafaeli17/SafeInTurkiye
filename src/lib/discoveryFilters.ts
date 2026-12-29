@@ -1,5 +1,17 @@
 import type {NearbyPlaceRecord} from '../services/nearbyPlaces';
 
+// A provider text search may return nearby attractions in other districts first.
+// Prefer matching addresses for an explicit district lookup. Keep other hits,
+// preserve ties and allow the user's distance/rating sort to take precedence.
+export function rankDistrictMatches<T extends {address: string | null}>(places:T[],params:URLSearchParams):T[]{
+ if(params.get('lookup')!=='1'||params.get('city')!=='istanbul')return places;
+ const district=/^(Şişli|Taksim) İstanbul /u.exec(params.get('q')??'')?.[1];
+ if(!district)return places;
+ const addressPattern=district==='Şişli'?/(?<!\p{L})(?:[ŞS]i[şs]li|شيشلي|Шишли|希什利)(?!\p{L})/iu:/(?<!\p{L})(?:Taksim|تقسيم|Таксим|塔克西姆)(?!\p{L})/iu;
+ const matches=(item:T)=>Number(addressPattern.test(item.address??''));
+ return places.slice().sort((a,b)=>matches(b)-matches(a));
+}
+
 export const discoveryEmptyFiltersCopy: Record<string,string> = {
  en: 'No places match your current filters.',
  tr: 'Seçtiğiniz filtrelere uyan yer bulunamadı.',

@@ -30,7 +30,7 @@ import {destinationSlug,destinationRegion,discoveryCity,discoverySwitchHref} fro
 import {mentionedSearchCity} from '../services/searchCities'
 import {toursLabel} from '../lib/viatorCopy'
 import {cityDisplayName} from '../lib/cityLocale'
-import {discoveryEmptyFiltersCopy,discoveryFilterCopy,discoveryResultProgress,filterDiscovery} from '../lib/discoveryFilters'
+import {discoveryEmptyFiltersCopy,discoveryFilterCopy,discoveryResultProgress,filterDiscovery,rankDistrictMatches} from '../lib/discoveryFilters'
 import {readDiscoveryArea,saveDiscoveryArea} from '../lib/discoveryState'
 import {createPhotoRefreshGuard} from '../lib/photoRefresh'
 import {rememberSelectedPlace,selectedPlace} from '../lib/selectedDiscovery'
@@ -67,7 +67,10 @@ function useDiscoveryResults(result: NearbyResult|null, editorial: EditorialPlac
   // A named city search uses the provider's ranking. Distance is only a search bias.
   const allPlaces = useMemo(()=>preserveSearchOrder ? result?.places??[] : combineDiscovery(result?.places??[],editorial,category),
     [result,editorial,category,preserveSearchOrder])
-  const filteredPlaces = useMemo(()=>filterDiscovery(allPlaces,new URLSearchParams(query)),[allPlaces,query])
+  const filteredPlaces = useMemo(()=>{
+    const params=new URLSearchParams(query)
+    return filterDiscovery(preserveSearchOrder?rankDistrictMatches(allPlaces,params):allPlaces,params)
+  },[allPlaces,query,preserveSearchOrder])
   const visiblePlaces = useMemo(()=>filteredPlaces.slice(0,limit),[filteredPlaces,limit])
   return {allPlaces,filteredPlaces,visiblePlaces}
 }
@@ -91,8 +94,8 @@ export default function NearbyPlaces({ kind, lang = 'en', center: initialCenter,
   const requiresLocation=params.get('near')==='1'
   const selectedCity=discoveryCity(query,initialCityName)
   const setSelectedCity=(city:string)=>{saveDiscoveryArea(null);updateLocationQuery({city:destinationSlug(city),place:null,q:null,lookup:null,near:null})}
-  const [address, setAddress] = useState(()=>requiresLocation||(!directory&&textQuery)?'':readDiscoveryArea()?.label??'')
-  const [addressPlace, setAddressPlace] = useState<TransitPlace | null>(()=>requiresLocation||(!directory&&textQuery)?null:readDiscoveryArea())
+  const [address, setAddress] = useState(()=>requiresLocation||textQuery?'':readDiscoveryArea()?.label??'')
+  const [addressPlace, setAddressPlace] = useState<TransitPlace | null>(()=>requiresLocation||textQuery?null:readDiscoveryArea())
   const cityName = addressPlace?.label ?? selectedCity;
   const center = addressPlace ?? cities[selectedCity] ?? initialCenter;
   const locale = lang.toLowerCase()

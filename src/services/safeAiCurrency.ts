@@ -51,6 +51,8 @@ function normalizeCurrencyText(text: string) {
   return normalizeSearchText(text)
     .replace(/[\p{Cf}\u0640]|[\u064b-\u065f]/gu, '')
     .replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15))
+    // Arabic joins prepositions and the definite article to the currency noun.
+    .replace(/(?<!\p{L})(?:بال|لل|ال)(?=لير(?:ة|ات|ه)|دولار|يورو|جنيه|ريال|درهم|فرنك|يوان)/gu, '')
     .normalize('NFC').replace(/\s+/g, ' ').replace(/us\$/g, '$').trim()
 }
 
@@ -60,6 +62,7 @@ export function safeAiCurrencyQuery(text: string): CurrencyQuery | undefined {
   const topic = localTopic(text)
   if (topic && topic !== 'currency') return
   const q = normalizeCurrencyText(text)
+  if (/لير(?:ة|ات|ه) (?:ال)?(?:سوري|لبناني)|دولار (?:ال)?(?:كندي|استرالي|نيوزيلندي)/u.test(q)) return
   // Neither the latest reference series nor its publication date can answer these.
   if (/\b(?:dun|yarin|tahmin|yesterday|tomorrow|forecast|gestern|morgen|hier|demain|ayer|manana|canadian|australian|cad|aud|jpy|yen|egp)\b|вчера|завтра|امس|غدا|昨天|明天|日元|加元|澳元|[¥%٪]/.test(q)) return
   if (/[-+−] *[$€£₺]? *\d|(?:^|[\s$€£₺])[.,٫]\d/.test(q)) return

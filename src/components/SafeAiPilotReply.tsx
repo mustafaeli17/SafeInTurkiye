@@ -14,6 +14,8 @@ import { SafeAiDistrictAnswer } from './SafeAiDistrictAnswer'
 import { reviewed } from '../data/safeAiConversation'
 import { GuideSource } from './SafeAiPanel'
 
+const tripSections = {earlyDeparture:'stay',lateArrival:'stay',findCafe:'nearby',fewTransfers:'transit',tourPickup:'tours'} as const
+
 const sections = {taxi:'taxi',transit:'transit',pharmacy:'nearme',currency:'currency',nearby:'nearme',
   dining:'food',visit:'experiences',stay:'stay',tours:'tours',discover:'city'} as const
 
@@ -78,7 +80,7 @@ export function SafeAiPilotReply({lang,turn,children,visitor}:{lang:SearchLangua
   if(state==='pending')return <p role="status" className="sai-trial-note">{guideCopy[lang].loading}</p>
   if(typeof state==='object' && turn.district)return <SafeAiDistrictAnswer lang={lang} turn={turn} answer={state.answer}/>
   if(typeof state==='object')return <DirectReply lang={lang} city={turn.city} generated guideTopic={turn.topic} cafe={turn.tip==='findCafe'}
-    reply={{answer:state.answer,topic:state.topic,source:turn.topic==='ferry'?ferrySchedule(lang):undefined}}/>
+    reply={{answer:state.answer,topic:turn.tip?tripSections[turn.tip]:state.topic,source:turn.topic==='ferry'?ferrySchedule(lang):undefined}}/>
   return <>
     {state==='offer' && visitor && !visitor.mode && <div className="sai-trial sai-permission" role="group" aria-describedby="sai-share-notice">
       <p id="sai-share-notice">{permission.notice} {visitorNotice[lang]}</p>
